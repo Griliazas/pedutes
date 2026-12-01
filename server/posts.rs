@@ -6,6 +6,7 @@ use axum::{
 use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 
 #[derive(Deserialize)]
 pub struct PostForm {
@@ -159,6 +160,52 @@ pub async fn vote_post(
     Redirect::to("/recs").into_response()
 }
 
+#[derive(Deserialize)]
+pub struct CommentForm {
+    pub post_id: i64,
+    pub content: String,
+}
+
+pub async fn create_comment(
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+    Form(form): Form<CommentForm>,
+) -> axum::response::Response {
+    let username = match jar.get("username") {
+        Some(cookie) => cookie.value().to_string(),
+        None => {
+            return Redirect::to("/login").into_response();
+        }
+    };
+
+    let trimmed = form.content.trim();
+    if trimmed.is_empty() || trimmed.len() > 500 {
+        return (
+            StatusCode::BAD_REQUEST,
+            "Ne benai ne jis per didelis",
+        )
+            .into_response();
+    }
+
+    let result = sqlx::query(
+        "INSERT INTO comments (post_id, username, content) VALUES (?, ?, ?)"
+    )
+    .bind(form.post_id)
+    .bind(&username)
+    .bind(trimmed)
+    .execute(&pool)
+    .await;
+
+    match result {
+        Ok(_) => Redirect::to("/recs").into_response(),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Oops kazkas blogai su komentaru",
+        )
+            .into_response(),
+    }
+}
+
 pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
     let posts: Vec<(String, String, String, i64, i64, i64, i64)> = sqlx::query_as(
         "SELECT posts.username, posts.content, COALESCE(posts.tag, 'Misc'), COALESCE(users.avatar, 1),
@@ -177,6 +224,26 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
     .await
     .unwrap_or_default();
 
+    // paemam VISUS komentarus uh jo
+    let all_comments: Vec<(i64, String, String, i64)> = sqlx::query_as(
+        "SELECT comments.post_id, comments.username, comments.content, COALESCE(users.avatar, 1)
+         FROM comments
+         LEFT JOIN users ON comments.username = users.username
+         ORDER BY comments.id ASC"
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    // grupuojam komentarus
+    let mut comments_by_post: HashMap<i64, Vec<(String, String, i64)>> = HashMap::new();
+    for (post_id, c_author, c_content, c_avatar) in all_comments {
+        comments_by_post
+            .entry(post_id)
+            .or_default()
+            .push((c_author, c_content, c_avatar));
+    }
+
     let mut posts_html = String::new();
     for (author, content, tag, avatar, id, score, user_vote) in posts {
         let avatar_src = format!("../res/avatars/pic{}.png", avatar);
@@ -190,6 +257,41 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
             _ => "",
         };
 
+        // html komentarams
+        let mut comments_html = String::new();
+        let comment_count = if let Some(post_comments) = comments_by_post.get(&id) {
+            for (c_author, c_content, c_avatar) in post_comments {
+                comments_html.push_str(&format!(
+                    r#"<div class="comment-item">
+                        <img src="../res/avatars/pic{}.png" alt="avatar" class="comment-avatar">
+                        <div class="comment-body">
+                            <span class="comment-author">@{}</span>
+                            <p class="comment-text">{}</p>
+                        </div>
+                    </div>"#,
+                    c_avatar,
+                    escape_html(c_author),
+                    escape_html(c_content)
+                ));
+            }
+            post_comments.len()
+        } else {
+            0
+        };
+
+        // leidzia komentuot jei prisijunges :p
+        let comment_form_html = if username.is_some() {
+            format!(
+                r#"<form action="/comment" method="POST" class="comment-form">
+                    <input type="hidden" name="post_id" value="{id}">
+                    <input type="text" name="content" placeholder="Add to the discussion moid" maxlength="500" required>
+                    <button type="submit">Comment</button>
+                </form>"#
+            )
+        } else {
+            r#"<p class="comment-login-prompt"><a href="/login">Login</a> to comment</p>"#.to_string()
+        };
+
         posts_html.push_str(&format!(
             r#"<section class="post-box">
                 <div class="post-user">
@@ -199,22 +301,36 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
                 </div>
                 <p class="post-content">{}</p>
 
-                <form action="/vote" method="POST" class="post-votes">
-                    <input type="hidden" name="post_id" value="{id}">
-                    <button type="submit" name="vote" value="1"
-                        class="vote-btn upvote {upvote_class}"
-                        aria-label="Upvote">
-                        <i class="bxf bx-arrow-big-up"></i>
-                    </button>
-                    
-                    <span class="vote-score {score_class}">{score}</span>
+                <div class="post-actions">
+                    <form action="/vote" method="POST" class="post-votes">
+                        <input type="hidden" name="post_id" value="{id}">
+                        <button type="submit" name="vote" value="1"
+                            class="vote-btn upvote {upvote_class}"
+                            aria-label="Upvote">
+                            <i class="bxf bx-arrow-big-up"></i>
+                        </button>
+                        
+                        <span class="vote-score {score_class}">{score}</span>
 
-                    <button type="submit" name="vote" value="-1"
-                        class="vote-btn downvote {downvote_class}"
-                        aria-label="Downvote">
-                        <i class="bxf bx-arrow-big-down"></i>
-                    </button>
+                        <button type="submit" name="vote" value="-1"
+                            class="vote-btn downvote {downvote_class}"
+                            aria-label="Downvote">
+                            <i class="bxf bx-arrow-big-down"></i>
+                        </button>
                     </form>
+
+                    <details class="comments-details">
+                        <summary class="comments-toggle">
+                            <i class="bxf bx-message"></i> {comment_count}
+                        </summary>
+                        <div class="comments-section">
+                            <div class="comments-list">
+                                {comments_html}
+                            </div>
+                            {comment_form_html}
+                        </div>
+                    </details>
+                </div>
             </section>"#,
             avatar_src,
             escape_html(&author),

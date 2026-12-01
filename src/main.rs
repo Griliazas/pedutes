@@ -89,6 +89,19 @@ async fn main() {
     .await
     .expect("Failed to check tag column :c");
 
+    sqlx::query(
+    "CREATE TABLE IF NOT EXISTS comments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        post_id INTEGER NOT NULL,
+        username TEXT NOT NULL,
+        content TEXT NOT NULL,
+        FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE
+    )"
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create comments table :(");
+
     if tag_column_exists == 0 {
         sqlx::query(
             "ALTER TABLE posts
@@ -132,6 +145,7 @@ let app = Router::new()
     .route("/register", get(pages::register_page).post(user::register_user))
     .route("/logout", get(user::logout_user))
     .route("/avatar", post(user::change_avatar))
+    .route("/comment", post(posts::create_comment))
     .nest_service("/static", ServeDir::new("static"))
     .nest_service("/res", ServeDir::new("res"))
     .with_state(pool);
