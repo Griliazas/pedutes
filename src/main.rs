@@ -7,6 +7,9 @@ mod pages;
 #[path = "../server/posts.rs"]
 mod posts;
 
+#[path = "../server/writeup.rs"]
+mod writeup;
+
 //rs failu locations ^^^ ir deklaravimas
 
 use axum::{
@@ -32,6 +35,20 @@ async fn main() {
         .expect("Failed to connect to database :3");
 
     //cia musu sql table susikuria
+
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS writeups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL,
+            content TEXT NOT NULL,
+            tag TEXT NOT NULL DEFAULT 'Misc'
+        )"
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create writeups thing");
 
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS users (
@@ -140,6 +157,8 @@ let app = Router::new()
     .route("/changelog", get(pages::changelog_page))
     .route("/recs", get(pages::recs_page))
     .route("/writeups", get(pages::writeups_page))
+    .route("/writeups/new", get(pages::new_writeup_page).post(writeup::create_writeup))
+    .route("/writeup/{id}", get(pages::view_writeup_page))
     .route("/history",get(pages::history_page))
     .route("/login", get(pages::login_page).post(user::login_user))
     .route("/register", get(pages::register_page).post(user::register_user))

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <title>CTFai · New Writeup</title>
+    <link href="https://cdn.boxicons.com/3.0.8/fonts/filled/boxicons-filled.min.css" rel="stylesheet">
+    <link rel="icon" type="image/x-icon" href="../res/icon.png">
+    <link rel="stylesheet" href="../static/styles.css">
+</head>
+<body>
+    <header>
+        <nav class="profile-nav">
+            {{USER_SECTION}}
+        </nav>
+
+        <h2><i class="bxf bx-dino"></i>CTFai · New Writeup</h2>
+
+        <nav class="user-nav" aria-label="user nav">
+            <a href="/history">History</a>
+            <a href="../static/register.html">Register</a>
+            <a href="../static/login.html">Log in</a>
+        </nav>
+
+        <nav class="top-nav" aria-label="page nav">
+            <a href="/">Home</a>
+            <a href="/about">About</a>
+            <a href="/changelog">Change log</a>
+            <a href="/recs">Recommendations</a>
+            <a href="/writeups">Write-ups</a>
+        </nav>
+    </header>
+
+    <aside class="right-sidebar">
+        <section class="sidebar-box cat-corner">
+            <ul>
+                <h3>Cats of the week</h3>
+                <img src="../res/meimei.jpg" alt="meimei">
+                <li>Mei Mei</li>
+                <br>
+                <img src="../res/zuvyte.jpg" alt="zuvyte">
+                <li>Zuvyte</li>
+            </ul>
+        </section>
+        
+        <section>
+            <footer>
+                <a><i class="bxf bx-user"></i> GJ IJ</a>
+                <a><i class="bxf bx-home-alt"></i> Taikos pr. 13</a>
+                <a><i class="bxf bx-discussion"></i> Susisiekite minde.lol</a>
+                <a><i class="bxf bx-dumbbell-alt"></i> Pramone UP</a>
+                <a><i class="bxf bx-skull"></i> Sestasis pojutis degs</a>
+            </footer>
+        </section>
+    </aside>
+
+    <main class="card">
+        <div class="posts-top">
+            <h2>Create Writeup</h2>
+            <a href="/writeups" class="btn">Cancel</a>
+        </div>
+
+        <form action="/writeups/new" method="POST" class="writeup-editor-form">
+            <label>Title</label>
+            <input type="text" name="title" class="writeup-input" placeholder="Challenge name / Title..." required>
+
+            <label>Category / Tag</label>
+            <select name="tag" class="tag-select">
+                <option value="General">General</option>
+                <option value="Web">Web</option>
+                <option value="Crypto">Crypto</option>
+                <option value="Rev">Rev</option>
+                <option value="Pwn">Pwn</option>
+                <option value="Forensics">Forensics</option>
+                <option value="OSINT">OSINT</option>
+                <option value="Misc">Misc</option>
+            </select>
+
+            <label>Short Description</label>
+            <textarea name="description" class="textbox writeup-desc-box" placeholder="Trumpas aprašymas..." required></textarea>
+
+            <label>Full Writeup</label>
+            <textarea name="content" class="textbox writeup-content-box" placeholder="Rašyk visą sprendimą čia..." required></textarea>
+
+            <button type="submit" class="btn">Publish Writeup</button>
+        </form>
+    </main>
+
+    <aside class="right-sidebar">
+        <section class="sidebar-box popular-posts">
+            <h3>Popular Posts</h3>
+            <ul class="post-list">
+                <li><a href="/writeups">Pzda cia writeupai seni</a></li>
+                <li><a href="/writeups">Pzda cia ANTRI writeupai seni</a></li>
+                <li><a href="/recs">Hot benedict smells penis cheese</a></li>
+                <li><a href="/changelog">Holy fucking shit they actually update?</a></li>
+            </ul>
+        </section>
+        
+        <section class="sidebar-box leaderboard">
+            <h3>Leaderboard</h3>
+            <ol class="leaderboard-list">
+                <li><span>1. Gerardas</span> <span>999 aura points</span></li>
+                <li><span>2. Ieva</span> <span>998 aura points</span></li>
+                <li><span>3. Augustas</span> <span>950 aura points</span></li>
+                <li><span>4. Benediktas</span> <span>450 aura points</span></li>
+                <li><span>5. Adamas</span> <span>-300 aura points</span></li>
+            </ol>
+        </section>
+    </aside>
+
+    <script src="../static/script.js"></script>
+</body>
+</html>

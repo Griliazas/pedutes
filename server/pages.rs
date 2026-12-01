@@ -1,5 +1,9 @@
 //visa page loadinimo logika
-use axum::{extract::State, response::Html};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    response::{Html, IntoResponse, Redirect},
+};
 use axum_extra::extract::cookie::CookieJar;
 use sqlx::SqlitePool;
 use std::fs;
@@ -85,7 +89,35 @@ pub async fn writeups_page(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
 ) -> Html<String> {
-    render_page("static/writeups.html", &jar, &pool).await
+    let writeups_html = crate::writeup::render_writeups(&pool).await;
+    let mut page = render_page("static/writeups.html", &jar, &pool).await.0;
+    page = page.replace("{{WRITEUPS_SECTION}}", &writeups_html);
+    Html(page)
+}
+
+pub async fn new_writeup_page(
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+) -> axum::response::Response {
+    if jar.get("username").is_none() {
+        return Redirect::to("/login").into_response();
+    }
+    render_page("static/new_writeup.html", &jar, &pool).await.into_response()
+}
+
+pub async fn view_writeup_page(
+    Path(id): Path<i64>,
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+) -> axum::response::Response {
+    match crate::writeup::render_single_writeup(&pool, id).await {
+        Some(writeup_html) => {
+            let mut page = render_page("static/view_writeup.html", &jar, &pool).await.0;
+            page = page.replace("{{WRITEUP_CONTENT}}", &writeup_html);
+            Html(page).into_response()
+        }
+        None => (StatusCode::NOT_FOUND, "Writeup nerastas.").into_response(),
+    }
 }
 
 pub async fn history_page(
