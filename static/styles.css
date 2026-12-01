@@ -451,6 +451,92 @@ body.login-page {
     border-color: var(--text-primary);
 }
 
+.btn {
+    color: var(--text-primary);
+    text-decoration: none;
+    font-size: 0.9rem;
+    padding: 5px 10px;
+    border: 1px solid var(--border-secondary);
+    background-color: var(--bg-elevated);
+    border-radius: 4px;
+}
+
+.btn:hover {
+    border-color: var(--text-primary);
+}
+
+.writeup-header-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.writeup-header-row .writeup-title {
+    margin: 0;
+}
+
+.post-actions.writeup-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin-top: 15px;
+}
+
+.post-actions.writeup-actions {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.post-actions.writeup-actions .post-votes {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+}
+
+.post-actions {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+}
+
+.writeup-footer {
+    margin: 0;
+}
+
+.writeup-footer .read-more-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    box-sizing: border-box;
+}
+
+.writeup-footer {
+    margin: 0;
+}
+
+.post-actions.writeup-actions .read-more-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.post-content.writeup-description {
+    margin-top: 10px;
+    color: var(--text-accent);
+}
+
 .posts-card .textbox {
     background-color: var(--bg-main);
     color: var(--text-primary);

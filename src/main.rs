@@ -119,6 +119,34 @@ async fn main() {
     .await
     .expect("Failed to create comments table :(");
 
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS writeup_votes (
+            writeup_id INTEGER NOT NULL,
+            username TEXT NOT NULL,
+            vote INTEGER NOT NULL CHECK (vote IN (-1, 1)),
+            PRIMARY KEY (writeup_id, username),
+            FOREIGN KEY (writeup_id) REFERENCES writeups(id) ON DELETE CASCADE,
+            FOREIGN KEY(username) REFERENCES users(username) ON DELETE CASCADE
+        )"
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create writeup_votes table");
+
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS writeup_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            writeup_id INTEGER NOT NULL,
+            username TEXT NOT NULL,
+            content TEXT NOT NULL,
+            FOREIGN KEY(writeup_id) REFERENCES writeups(id) ON DELETE CASCADE,
+            FOREIGN KEY(username) REFERENCES users(username) ON DELETE CASCADE
+        )"
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create writeup_comments table");
+
     if tag_column_exists == 0 {
         sqlx::query(
             "ALTER TABLE posts
@@ -159,6 +187,8 @@ let app = Router::new()
     .route("/writeups", get(pages::writeups_page))
     .route("/writeups/new", get(pages::new_writeup_page).post(writeup::create_writeup))
     .route("/writeup/{id}", get(pages::view_writeup_page))
+    .route("/writeup/vote", post(writeup::vote_writeup))
+    .route("/writeup/comment", post(writeup::create_writeup_comment))
     .route("/history",get(pages::history_page))
     .route("/login", get(pages::login_page).post(user::login_user))
     .route("/register", get(pages::register_page).post(user::register_user))

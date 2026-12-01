@@ -89,7 +89,8 @@ pub async fn writeups_page(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
 ) -> Html<String> {
-    let writeups_html = crate::writeup::render_writeups(&pool).await;
+    let username = jar.get("username").map(|cookie| cookie.value());
+    let writeups_html = crate::writeup::render_writeups(&pool, username).await;
     let mut page = render_page("static/writeups.html", &jar, &pool).await.0;
     page = page.replace("{{WRITEUPS_SECTION}}", &writeups_html);
     Html(page)
@@ -110,7 +111,8 @@ pub async fn view_writeup_page(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
 ) -> axum::response::Response {
-    match crate::writeup::render_single_writeup(&pool, id).await {
+    let username = jar.get("username").map(|c| c.value());
+    match crate::writeup::render_single_writeup(&pool, id, username).await {
         Some(writeup_html) => {
             let mut page = render_page("static/view_writeup.html", &jar, &pool).await.0;
             page = page.replace("{{WRITEUP_CONTENT}}", &writeup_html);
