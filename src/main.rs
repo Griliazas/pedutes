@@ -10,6 +10,9 @@ mod posts;
 #[path = "../server/writeup.rs"]
 mod writeup;
 
+#[path = "../server/report.rs"]
+mod report;
+
 //rs failu locations ^^^ ir deklaravimas
 
 use axum::{
@@ -43,12 +46,13 @@ async fn main() {
             title TEXT NOT NULL,
             description TEXT NOT NULL,
             content TEXT NOT NULL,
-            tag TEXT NOT NULL DEFAULT 'Misc'
+            tag TEXT NOT NULL DEFAULT 'Misc',
+            FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
         )"
     )
     .execute(&pool)
     .await
-    .expect("Failed to create writeups thing");
+    .expect("Failed to create writeups table");
 
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS users (
@@ -60,6 +64,19 @@ async fn main() {
     .execute(&pool)
     .await
     .expect("Failed to create table");
+
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS sessions (
+            id TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            csrf_token TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+        )"
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create sessions table");
 
     //tikrinam ar avatar column egzistuoja
 
@@ -84,13 +101,35 @@ async fn main() {
         .expect("Failed to add avatar column");
     }
 
+
+    let role_column_exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('users')
+         WHERE name = 'role'"
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("Failed to check role column");
+
+    if role_column_exists == 0 {
+        sqlx::query(
+            "ALTER TABLE users
+             ADD COLUMN role TEXT NOT NULL DEFAULT 'user'
+             CHECK (role IN ('user', 'admin'))"
+        )
+        .execute(&pool)
+        .await
+        .expect("Failed to add role column");
+    }
+
         //posts table
 
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS posts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL,
-            content TEXT NOT NULL
+            content TEXT NOT NULL,
+            tag TEXT NOT NULL DEFAULT 'Misc',
+            FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
         )"
     )
     .execute(&pool)
@@ -180,6 +219,10 @@ async fn main() {
 let app = Router::new()
     .route("/", get(pages::index_handler))
     .route("/post", post(posts::create_post))
+    .route("/post/{id}/edit", get(pages::edit_post_page).post(posts::update_post))
+    .route("/post/{id}/delete", post(posts::delete_post))
+    .route("/writeup/{id}/edit", get(pages::edit_writeup_page).post(writeup::update_writeup))
+    .route("/writeup/{id}/delete", post(writeup::delete_writeup))
     .route("/vote", post(posts::vote_post))
     .route("/about", get(pages::about_page))
     .route("/changelog", get(pages::changelog_page))
@@ -195,6 +238,7 @@ let app = Router::new()
     .route("/logout", post(user::logout_user))
     .route("/avatar", post(user::change_avatar))
     .route("/comment", post(posts::create_comment))
+    .route("/report", get(pages::report_page))
     .nest_service("/static", ServeDir::new("static"))
     .nest_service("/res", ServeDir::new("res"))
     .with_state(pool);

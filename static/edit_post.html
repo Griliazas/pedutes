@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CTFai · Edit Recommendation</title>
+    <link href="https://cdn.boxicons.com/3.0.8/fonts/filled/boxicons-filled.min.css" rel="stylesheet">
+    <link rel="icon" type="image/x-icon" href="/res/icon.png">
+    <link rel="stylesheet" href="/static/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header>
+        <nav class="profile-nav">{{USER_SECTION}}</nav>
+        <h2><i class="bxf bx-dino"></i>CTFai · Edit Recommendation</h2>
+        <nav class="user-nav" aria-label="user nav">{{AUTH_NAV}}</nav>
+        <nav class="top-nav" aria-label="page nav">
+            <a href="/">Home</a>
+            <a href="/about">About</a>
+            <a href="/changelog">Change log</a>
+            <a href="/recs">Recommendations</a>
+            <a href="/writeups">Write-ups</a>
+            <a href="/report">Report</a>
+        </nav>
+    </header>
+
+    <aside class="right-sidebar">
+        <section class="sidebar-box cat-corner">
+            <ul>
+                <h3>Cats of the week</h3>
+                <img src="/res/meimei.jpg" alt="meimei">
+                <li>Mei Mei</li>
+                <br>
+                <img src="/res/zuvyte.jpg" alt="zuvyte">
+                <li>Zuvyte</li>
+            </ul>
+        </section>
+        <section class="sidebar-footer">
+            <footer>
+                <span><i class="bxf bx-user"></i> GJ &amp; IJ · 2026</span>
+                <span><i class="bxf bx-home-alt"></i> Taikos pr. 13</span>
+                <a href="mailto:contact@ctfai.lt"><i class="bxf bx-discussion"></i> contact@ctfai.lt</a>
+            </footer>
+        </section>
+    </aside>
+
+    <main class="card">
+        <div class="posts-top">
+            <h2>Edit Recommendation</h2>
+            <a href="/recs" class="btn">Cancel</a>
+        </div>
+
+        <form action="/post/{{POST_ID}}/edit" method="POST" class="writeup-editor-form">
+            <input type="hidden" name="csrf_token" value="{{CSRF_TOKEN}}">
+
+            <label for="edit-post-tag">Category / Tag</label>
+            <select id="edit-post-tag" name="tag" class="tag-select">
+                <option value="General" {{SELECTED_General}}>General</option>
+                <option value="Web" {{SELECTED_Web}}>Web</option>
+                <option value="Crypto" {{SELECTED_Crypto}}>Crypto</option>
+                <option value="Rev" {{SELECTED_Rev}}>Rev</option>
+                <option value="Pwn" {{SELECTED_Pwn}}>Pwn</option>
+                <option value="Forensics" {{SELECTED_Forensics}}>Forensics</option>
+                <option value="OSINT" {{SELECTED_OSINT}}>OSINT</option>
+                <option value="Misc" {{SELECTED_Misc}}>Misc</option>
+            </select>
+
+            <label for="edit-post-content">Content</label>
+            <textarea id="edit-post-content" name="content" class="textbox writeup-desc-box" maxlength="1000" required>{{CONTENT}}</textarea>
+
+            <button type="submit" class="btn">Save Changes</button>
+        </form>
+    </main>
+
+    <aside class="right-sidebar">
+        <section class="sidebar-box popular-posts">
+            <h3>Popular Posts</h3>
+            <ul class="post-list">
+                <li><a href="/writeups">Latest CTF Write-ups</a></li>
+                <li><a href="/recs">Top Challenge Recommendations</a></li>
+                <li><a href="/changelog">Latest Platform Updates</a></li>
+            </ul>
+        </section>
+        <section class="sidebar-box leaderboard">
+            <h3><i class="bxf bx-people-diversity" aria-hidden="true"></i>Leaderboard</h3>
+            <ol class="leaderboard-list">
+    			{{LEADERBOARD_SECTION}}
+			</ol>
+        </section>
+    </aside>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>

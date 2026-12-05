@@ -23,10 +23,11 @@
 
         <nav class="top-nav" aria-label="page nav">
             <a href="/">Home</a>
-            <a href="/about">About</a>
+            <a href="/about"">About</a>
             <a href="/changelog">Change log</a>
             <a href="/recs">Recommendations</a>
-            <a href="/writeups">Write-ups</a>
+            <a href="/writeups" aria-current="page">Write-ups</a>
+            <a href="/report">Report</a>
         </nav>
     </header>
 
@@ -52,16 +53,56 @@
     </aside>
 
     <main class="card">
-    <div class="posts-top">
-        <h2>Write-ups Feed</h2>
-        <a href="/writeups/new" class="btn" aria-label="Create new write-up">
-            <i class="bxf bx-edit-alt" aria-hidden="true"></i> New Write-up
-        </a>
-    </div>
+        <div class="posts-top">
+            <h2>Write-ups Feed</h2>
+            <a href="/writeups/new" class="btn" aria-label="Create new write-up">
+                <i class="bxf bx-edit-alt" aria-hidden="true"></i> New Write-up
+            </a>
+        </div>
 
-    <div class="posts-feed">
-        {{WRITEUPS_SECTION}}
-    </div>
+        <form action="/writeups" method="GET" class="search-filter-form">
+            <div class="search-field">
+                <label for="search-q">Search</label>
+                <input id="search-q" type="text" name="q" value="{{SEARCH_Q}}" placeholder="Title, summary, or @author...">
+            </div>
+
+            <div class="search-field">
+                <label for="search-tag">Category</label>
+                <select id="search-tag" name="tag" class="tag-select">
+                    <option value="all" {{SELECTED_all}}>All</option>
+                    <option value="General" {{SELECTED_General}}>General</option>
+                    <option value="Web" {{SELECTED_Web}}>Web</option>
+                    <option value="Crypto" {{SELECTED_Crypto}}>Crypto</option>
+                    <option value="Rev" {{SELECTED_Rev}}>Rev</option>
+                    <option value="Pwn" {{SELECTED_Pwn}}>Pwn</option>
+                    <option value="Forensics" {{SELECTED_Forensics}}>Forensics</option>
+                    <option value="OSINT" {{SELECTED_OSINT}}>OSINT</option>
+                    <option value="Misc" {{SELECTED_Misc}}>Misc</option>
+                </select>
+            </div>
+
+            <div class="search-field">
+                <label for="search-min-score">Min Score</label>
+                <input id="search-min-score" type="number" name="min_score" value="{{MIN_SCORE}}" placeholder="Any">
+            </div>
+
+            <div class="search-field">
+                <label for="search-sort">Sort (Saved)</label>
+                <select id="search-sort" name="sort" class="tag-select">
+                    <option value="newest" {{SORT_NEWEST}}>Newest</option>
+                    <option value="top" {{SORT_TOP}}>Top Rated</option>
+                </select>
+            </div>
+
+            <div class="search-actions">
+                <button type="submit" class="btn">Filter</button>
+                <a href="/writeups" class="btn">Reset</a>
+            </div>
+        </form>
+
+        <div class="posts-feed">
+            {{WRITEUPS_SECTION}}
+        </div>
     </main>
 
     <aside class="right-sidebar">
@@ -77,12 +118,8 @@
         <section class="sidebar-box leaderboard">
             <h3><i class="bxf bx-people-diversity" aria-hidden="true"></i>Leaderboard</h3>
             <ol class="leaderboard-list">
-                <li><span>1. Gerardas</span> <span>999 aura points</span></li>
-                <li><span>2. Ieva</span> <span>998 aura points</span></li>
-                <li><span>3. Augustas</span> <span>950 aura points</span></li>
-                <li><span>4. Benediktas</span> <span>450 aura points</span></li>
-                <li><span>5. Adamas</span> <span>-300 aura points</span></li>
-            </ol>
+    			{{LEADERBOARD_SECTION}}
+			</ol>
         </section>
     </aside>
 

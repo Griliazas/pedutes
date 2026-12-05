@@ -1,123 +1,243 @@
-//visa page loadinimo logika
+use crate::user::SessionUser;
+use crate::writeup::WriteupFilterQuery;
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{Html, IntoResponse, Redirect},
 };
-use axum_extra::extract::cookie::CookieJar;
+use axum_extra::extract::cookie::{Cookie, CookieJar};
 use sqlx::SqlitePool;
 use std::fs;
 
-//cookieszz.. mnjhjhgggggggguhhh
+fn escape_html(input: &str) -> String {
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn apply_tag_selection(mut html: String, current_tag: &str) -> String {
+    let tags = ["all", "General", "Web", "Crypto", "Rev", "Pwn", "Forensics", "OSINT", "Misc"];
+    for tag in tags {
+        let placeholder = format!("{{{{SELECTED_{tag}}}}}");
+        let value = if tag == current_tag { "selected" } else { "" };
+        html = html.replace(&placeholder, value);
+    }
+    html
+}
 
 async fn render_page(
     file_path: &str,
-    jar: &CookieJar,
+    session: Option<&SessionUser>,
     pool: &SqlitePool,
 ) -> Html<String> {
     let html_content = fs::read_to_string(file_path)
         .unwrap_or_else(|_| "<h1>Page not found</h1>".to_string());
 
-    let mut is_authenticated = false;
-
-    let user_html = if let Some(cookie) = jar.get("username") {
-        let safe_name = cookie
-            .value()
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-            .replace('\'', "&#39;");
-
-        let avatar: Option<i64> = sqlx::query_scalar(
-            "SELECT avatar FROM users WHERE username = ?"
-        )
-        .bind(cookie.value())
-        .fetch_optional(pool)
-        .await
-        .unwrap_or(None);
-
-        if let Some(avatar) = avatar {
-            is_authenticated = true;
-            fs::read_to_string("static/profile.html")
-                .unwrap_or_default()
-                .replace("{{AVATAR}}", &avatar.to_string())
-                .replace("{{USERNAME}}", &safe_name)
+    let (user_html, auth_nav_html, csrf_token) = if let Some(s) = session {
+        let safe_name = escape_html(&s.username);
+        let admin_badge = if s.is_admin() {
+            r#" <span class="admin-badge">ADMIN</span>"#
         } else {
-            String::new()
-        }
+            ""
+        };
+
+        let profile = fs::read_to_string("static/profile.html")
+            .unwrap_or_default()
+            .replace("{{AVATAR}}", &s.avatar.to_string())
+            .replace("{{USERNAME}}", &format!("{safe_name}{admin_badge}"));
+
+        let nav = format!(
+            r#"<a href="/history">History</a>
+               <form action="/logout" method="POST" class="logout-form">
+                   <input type="hidden" name="csrf_token" value="{}">
+                   <button type="submit" class="nav-btn">Log out</button>
+               </form>"#,
+            s.csrf_token
+        );
+
+        (profile, nav, s.csrf_token.as_str())
     } else {
-        String::new()
+        (
+            String::new(),
+            r#"<a href="/register">Register</a>
+               <a href="/login">Log in</a>"#
+                .to_string(),
+            "",
+        )
     };
 
-    let auth_nav_html = if is_authenticated {
-        r#"<a href="/history">History</a>
-           <form action="/logout" method="POST" class="logout-form">
-               <button type="submit" class="nav-btn">Log out</button>
-           </form>"#
-    } else {
-        r#"<a href="/register">Register</a>
-           <a href="/login">Log in</a>"#
-    };
+    let leaderboard_html = crate::report::render_leaderboard(pool).await;
 
     let rendered = html_content
         .replace("{{USER_SECTION}}", &user_html)
-        .replace("{{AUTH_NAV}}", auth_nav_html);
+        .replace("{{AUTH_NAV}}", &auth_nav_html)
+        .replace("{{CSRF_TOKEN}}", csrf_token)
+        .replace("{{LEADERBOARD_SECTION}}", &leaderboard_html);
 
     Html(rendered)
 }
 
-pub async fn index_handler(
-    jar: CookieJar,
-    State(pool): State<SqlitePool>,
-) -> Html<String> {
-    render_page("static/index.html", &jar, &pool).await
+pub async fn index_handler(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
+    let session = crate::user::current_session(&jar, &pool).await;
+    render_page("static/index.html", session.as_ref(), &pool).await
 }
 
-pub async fn about_page(
-    jar: CookieJar,
-    State(pool): State<SqlitePool>,
-) -> Html<String> {
-    render_page("static/about.html", &jar, &pool).await
+pub async fn about_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
+    let session = crate::user::current_session(&jar, &pool).await;
+    render_page("static/about.html", session.as_ref(), &pool).await
 }
 
-pub async fn changelog_page(
-    jar: CookieJar,
-    State(pool): State<SqlitePool>,
-) -> Html<String> {
-    render_page("static/changelog.html", &jar, &pool).await
+pub async fn changelog_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
+    let session = crate::user::current_session(&jar, &pool).await;
+    render_page("static/changelog.html", session.as_ref(), &pool).await
 }
 
-pub async fn recs_page(
-    jar: CookieJar,
-    State(pool): State<SqlitePool>,
-) -> Html<String> {
-    let username = jar.get("username").map(|cookie| cookie.value());
-    let posts_html = crate::posts::render_posts(&pool, username).await;
-    let mut page = render_page("static/recs.html", &jar, &pool).await.0;
+pub async fn report_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
+    let session = crate::user::current_session(&jar, &pool).await;
+    let report_html = crate::report::render_report_content(&pool).await;
+    let mut page = render_page("static/report.html", session.as_ref(), &pool).await.0;
+    page = page.replace("{{REPORT_CONTENT}}", &report_html);
+    Html(page)
+}
+
+pub async fn recs_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
+    let session = crate::user::current_session(&jar, &pool).await;
+    let posts_html = crate::posts::render_posts(&pool, session.as_ref()).await;
+    let mut page = render_page("static/recs.html", session.as_ref(), &pool).await.0;
     page = page.replace("{{POSTS_SECTION}}", &posts_html);
     Html(page)
 }
 
-pub async fn writeups_page(
+pub async fn edit_post_page(
+    Path(id): Path<i64>,
     jar: CookieJar,
     State(pool): State<SqlitePool>,
-) -> Html<String> {
-    let username = jar.get("username").map(|cookie| cookie.value());
-    let writeups_html = crate::writeup::render_writeups(&pool, username).await;
-    let mut page = render_page("static/writeups.html", &jar, &pool).await.0;
-    page = page.replace("{{WRITEUPS_SECTION}}", &writeups_html);
-    Html(page)
+) -> axum::response::Response {
+    let Some(session) = crate::user::current_session(&jar, &pool).await else {
+        return Redirect::to("/login").into_response();
+    };
+
+    let Some((author, content, tag)) = crate::posts::get_post_by_id(&pool, id).await else {
+        return (StatusCode::NOT_FOUND, "Recommendation not found.").into_response();
+    };
+
+    if !session.can_manage(&author) {
+        return (StatusCode::FORBIDDEN, "You are not authorized to edit this post.")
+            .into_response();
+    }
+
+    let mut page = render_page("static/edit_post.html", Some(&session), &pool).await.0;
+    page = page
+        .replace("{{POST_ID}}", &id.to_string())
+        .replace("{{CONTENT}}", &escape_html(&content));
+    page = apply_tag_selection(page, &tag);
+    Html(page).into_response()
+}
+
+pub async fn writeups_page(
+    Query(filter): Query<WriteupFilterQuery>,
+    mut jar: CookieJar,
+    State(pool): State<SqlitePool>,
+) -> impl IntoResponse {
+    let session = crate::user::current_session(&jar, &pool).await;
+
+    let q = filter.q.unwrap_or_default();
+    let tag = match filter.tag.as_deref() {
+        Some(t @ ("General" | "Web" | "Crypto" | "Rev" | "Pwn" | "Forensics" | "OSINT" | "Misc")) => t,
+        _ => "all",
+    };
+    let min_score = filter
+        .min_score
+        .as_deref()
+        .and_then(|s| s.trim().parse::<i64>().ok());
+
+    // Preference cookie: remember sort order ('newest' or 'top') for 30 days
+    let sort = if let Some(ref requested_sort) = filter.sort {
+        let valid_sort = if requested_sort == "top" { "top" } else { "newest" };
+        if let Ok(pref_cookie) = Cookie::parse(format!(
+            "pref_sort={valid_sort}; Path=/; Max-Age=2592000; SameSite=Lax"
+        )) {
+            jar = jar.add(pref_cookie.into_owned());
+        }
+        valid_sort.to_string()
+    } else {
+        match jar.get("pref_sort").map(|c| c.value()) {
+            Some("top") => "top".to_string(),
+            _ => "newest".to_string(),
+        }
+    };
+
+    let writeups_html = crate::writeup::render_writeups_filtered(
+        &pool,
+        session.as_ref(),
+        &q,
+        tag,
+        min_score,
+        &sort,
+    )
+    .await;
+
+    let mut page = render_page("static/writeups.html", session.as_ref(), &pool).await.0;
+    page = page
+        .replace("{{WRITEUPS_SECTION}}", &writeups_html)
+        .replace("{{SEARCH_Q}}", &escape_html(&q))
+        .replace(
+            "{{MIN_SCORE}}",
+            &min_score.map(|n| n.to_string()).unwrap_or_default(),
+        )
+        .replace("{{SORT_NEWEST}}", if sort == "newest" { "selected" } else { "" })
+        .replace("{{SORT_TOP}}", if sort == "top" { "selected" } else { "" });
+    page = apply_tag_selection(page, tag);
+
+    (jar, Html(page))
 }
 
 pub async fn new_writeup_page(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
 ) -> axum::response::Response {
-    if jar.get("username").is_none() {
+    let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
+    };
+    render_page("static/new_writeup.html", Some(&session), &pool)
+        .await
+        .into_response()
+}
+
+pub async fn edit_writeup_page(
+    Path(id): Path<i64>,
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+) -> axum::response::Response {
+    let Some(session) = crate::user::current_session(&jar, &pool).await else {
+        return Redirect::to("/login").into_response();
+    };
+
+    let Some((author, title, description, content, tag)) =
+        crate::writeup::get_writeup_by_id(&pool, id).await
+    else {
+        return (StatusCode::NOT_FOUND, "Write-up not found.").into_response();
+    };
+
+    if !session.can_manage(&author) {
+        return (
+            StatusCode::FORBIDDEN,
+            "You are not authorized to edit this write-up.",
+        )
+            .into_response();
     }
-    render_page("static/new_writeup.html", &jar, &pool).await.into_response()
+
+    let mut page = render_page("static/edit_writeup.html", Some(&session), &pool).await.0;
+    page = page
+        .replace("{{WRITEUP_ID}}", &id.to_string())
+        .replace("{{TITLE}}", &escape_html(&title))
+        .replace("{{DESCRIPTION}}", &escape_html(&description))
+        .replace("{{CONTENT}}", &escape_html(&content));
+    page = apply_tag_selection(page, &tag);
+    Html(page).into_response()
 }
 
 pub async fn view_writeup_page(
@@ -125,39 +245,37 @@ pub async fn view_writeup_page(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
 ) -> axum::response::Response {
-    let username = jar.get("username").map(|c| c.value());
-    match crate::writeup::render_single_writeup(&pool, id, username).await {
+    let session = crate::user::current_session(&jar, &pool).await;
+    match crate::writeup::render_single_writeup(&pool, id, session.as_ref()).await {
         Some(writeup_html) => {
-            let mut page = render_page("static/view_writeup.html", &jar, &pool).await.0;
+            let mut page = render_page("static/view_writeup.html", session.as_ref(), &pool).await.0;
             page = page.replace("{{WRITEUP_CONTENT}}", &writeup_html);
             Html(page).into_response()
         }
-        None => (StatusCode::NOT_FOUND, "Writeup nerastas.").into_response(),
+        None => (StatusCode::NOT_FOUND, "Write-up not found.").into_response(),
     }
 }
 
-pub async fn history_page(
-    jar: CookieJar,
-    State(pool): State<SqlitePool>,
-) -> Html<String> {
-    let posts_html = if let Some(cookie) = jar.get("username") {
-        crate::posts::render_user_posts(&pool, cookie.value()).await
+pub async fn history_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
+    let session = crate::user::current_session(&jar, &pool).await;
+    let posts_html = if let Some(ref s) = session {
+        crate::posts::render_user_posts(&pool, s).await
     } else {
         r#"<p class="empty-state">You must <a href="/login">log in</a> to view your post history.</p>"#.to_string()
     };
-    let mut page = render_page("static/history.html", &jar, &pool).await.0;
+    let mut page = render_page("static/history.html", session.as_ref(), &pool).await.0;
     page = page.replace("{{POSTS_SECTION}}", &posts_html);
     Html(page)
 }
 
-pub async fn login_page() -> Html<String>{
+pub async fn login_page() -> Html<String> {
     let html_content = fs::read_to_string("static/login.html")
-        .unwrap_or_else(|_| "<h1>bleh</h1>".to_string());
+        .unwrap_or_else(|_| "<h1>Page not found</h1>".to_string());
     Html(html_content)
 }
 
-pub async fn register_page() -> Html<String>{
-    let html_content: String = fs::read_to_string("static/register.html")
-        .unwrap_or_else(|_| "<h1>bleh</h1>".to_string());
+pub async fn register_page() -> Html<String> {
+    let html_content = fs::read_to_string("static/register.html")
+        .unwrap_or_else(|_| "<h1>Page not found</h1>".to_string());
     Html(html_content)
 }

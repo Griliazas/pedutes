@@ -103,15 +103,13 @@ if (profileAvatar && avatarDropdown && avatarStatus) {
             avatarStatus.textContent = "";
 
             try {
+                const csrf_token = document.querySelector(".avatar-menu")?.dataset.csrf || "";
                 const response = await fetch("/avatar", {
-                    method:"POST",
+                    method: "POST",
                     headers: {
-                        "Content-Type":
-                        "application/x-www-form-urlencoded"
+                        "Content-Type": "application/x-www-form-urlencoded"
                     },
-                    body: new URLSearchParams({
-                        avatar: avatar
-                    })
+                    body: new URLSearchParams({ avatar, csrf_token })
                 });
 
                 if (!response.ok) {

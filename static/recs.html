@@ -25,8 +25,9 @@
 			<a href="/">Home</a>
 			<a href="/about">About</a>
 			<a href="/changelog">Change log</a>
-			<a href="/recs">Recommendations</a>
+			<a href="/recs" aria-current="page">Recommendations</a>
 			<a href="/writeups">Write-ups</a>
+            <a href="/report">Report</a>
 		</nav>
     </header>
 
@@ -56,6 +57,7 @@
     <div class="posts-top">
         <div>
             <form action="/post" method="POST" class="post-form">
+                <input type="hidden" name="csrf_token" value="{{CSRF_TOKEN}}">
                 <label for="post-content" class="sr-only">Recommendation content</label>
                 <textarea id="post-content" class="textbox" name="content" placeholder="Share a recommendation..." maxlength="1000" required></textarea>
                 <div class="post-bottom">
@@ -111,11 +113,7 @@
 		<section class="sidebar-box leaderboard">
 			<h3><i class="bxf bx-people-diversity" aria-hidden="true"></i>Leaderboard</h3>
 			<ol class="leaderboard-list">
-				<li><span>1. Gerardas</span> <span> 999 aura points</span> </li>
-				<li><span>2. Ieva</span> <span> 998 aura points</span> </li>
-				<li><span>3. Augustas</span> <span> 950 aura points</span> </li>
-				<li><span>4. Benediktas</span> <span> 450 aura points</span> </li>
-				<li><span>5. Adamas</span> <span> -300 aura points</span> </li>
+    			{{LEADERBOARD_SECTION}}
 			</ol>
 		</section>
 	</aside>
