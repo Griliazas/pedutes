@@ -27,6 +27,7 @@ fn escape_html(input: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 pub async fn create_post(
@@ -39,7 +40,7 @@ pub async fn create_post(
         None => {
             return (
                 StatusCode::UNAUTHORIZED,
-                "prisijunk loxas",
+                "Log in to post.",
             ).into_response();
         }
     };
@@ -48,13 +49,13 @@ pub async fn create_post(
     if trimmed.len() > 1000 {
         return (
             StatusCode::BAD_REQUEST,
-            "ne benai ne jis per didelis!",
+            "Post cannot exceed 1000 characters.",
         ).into_response();
     }
     else if trimmed.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            "nu kazka bent parasyk",
+            "Post content cannot be empty.",
         ).into_response();
     }
 
@@ -63,7 +64,7 @@ pub async fn create_post(
         _ => {
             return (
                 StatusCode::BAD_REQUEST,
-                "Neteisingas tagas debile lerva",
+                "Invalid category tag",
             ).into_response();
         }
     };
@@ -100,7 +101,7 @@ pub async fn vote_post(
     if form.vote != 1 && form.vote != -1 {
         return (
             StatusCode::BAD_REQUEST,
-            "Invalidas.",
+            "Invalid.",
         ).into_response();
     }
 
@@ -142,7 +143,7 @@ pub async fn vote_post(
                 if result.is_err() {
                     return (
                         StatusCode::BAD_REQUEST,
-                        "Failed to vote :)",
+                        "Failed to vote",
                     ).into_response();
                 }
             }
@@ -246,7 +247,7 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
 
     let mut posts_html = String::new();
     for (author, content, tag, avatar, id, score, user_vote) in posts {
-        let avatar_src = format!("../res/avatars/pic{}.png", avatar);
+        let avatar_src = format!("/res/avatars/pic{}.png", avatar);
         let safe_tag = escape_html(&tag);
         let upvote_class = if user_vote == 1 { "active" } else { "" };
         let downvote_class = if user_vote == -1 { "active" } else { "" };
@@ -263,7 +264,7 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
             for (c_author, c_content, c_avatar) in post_comments {
                 comments_html.push_str(&format!(
                     r#"<div class="comment-item">
-                        <img src="../res/avatars/pic{}.png" alt="avatar" class="comment-avatar">
+                        <img src="/res/avatars/pic{}.png" alt="avatar" class="comment-avatar">
                         <div class="comment-body">
                             <span class="comment-author">@{}</span>
                             <p class="comment-text">{}</p>
@@ -307,7 +308,7 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
                         <button type="submit" name="vote" value="1"
                             class="vote-btn upvote {upvote_class}"
                             aria-label="Upvote">
-                            <i class="bxf bx-arrow-big-up"></i>
+                            <i class="bxf bx-arrow-big-up" aria-hidden="true"></i>
                         </button>
                         
                         <span class="vote-score {score_class}">{score}</span>
@@ -315,13 +316,13 @@ pub async fn render_posts(pool: &SqlitePool, username: Option<&str>) -> String {
                         <button type="submit" name="vote" value="-1"
                             class="vote-btn downvote {downvote_class}"
                             aria-label="Downvote">
-                            <i class="bxf bx-arrow-big-down"></i>
+                            <i class="bxf bx-arrow-big-down" aria-hidden="true"></i>
                         </button>
                     </form>
 
                     <details class="comments-details">
                         <summary class="comments-toggle">
-                            <i class="bxf bx-message"></i> {comment_count}
+                            <i class="bxf bx-message" aria-hidden="true"></i> {comment_count}
                         </summary>
                         <div class="comments-section">
                             <div class="comments-list">
@@ -358,7 +359,7 @@ pub async fn render_user_posts(pool: &SqlitePool, username: &str) -> String {
 
     let mut posts_html = String::new();
     for (author, content, tag, avatar) in posts {
-        let avatar_src = format!("../res/avatars/pic{}.png", avatar);
+        let avatar_src = format!("/res/avatars/pic{}.png", avatar);
         let safe_tag = escape_html(&tag);
 
         posts_html.push_str(&format!(
@@ -379,7 +380,7 @@ pub async fn render_user_posts(pool: &SqlitePool, username: &str) -> String {
     }
 
     if posts_html.is_empty() {
-        posts_html = "<p>You haven't posted anything yet stupid moid go contribute to the statistic</p>".to_string();
+        posts_html = "<p>You haven't posted anything.</p>".to_string();
     }
     
     posts_html

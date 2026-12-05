@@ -16,40 +16,54 @@ async fn render_page(
     pool: &SqlitePool,
 ) -> Html<String> {
     let html_content = fs::read_to_string(file_path)
-        .unwrap_or_else(|_| "<h1>bleh</h1>".to_string());
+        .unwrap_or_else(|_| "<h1>Page not found</h1>".to_string());
 
-    //apsauga nuo injetionu
+    let mut is_authenticated = false;
+
     let user_html = if let Some(cookie) = jar.get("username") {
         let safe_name = cookie
             .value()
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
-            .replace('"',"&quot;")
+            .replace('"', "&quot;")
             .replace('\'', "&#39;");
 
         let avatar: Option<i64> = sqlx::query_scalar(
-            "SELECT avatar FROM users WHERE username =?"
+            "SELECT avatar FROM users WHERE username = ?"
         )
         .bind(cookie.value())
-        .fetch_one(pool)
+        .fetch_optional(pool)
         .await
         .unwrap_or(None);
 
         if let Some(avatar) = avatar {
+            is_authenticated = true;
             fs::read_to_string("static/profile.html")
-            .unwrap_or_default()
-            .replace("{{AVATAR}}", &avatar.to_string())
-            .replace("{{USERNAME}}", &safe_name)
+                .unwrap_or_default()
+                .replace("{{AVATAR}}", &avatar.to_string())
+                .replace("{{USERNAME}}", &safe_name)
         } else {
             String::new()
         }
-
     } else {
-        String::new() // guest :p
+        String::new()
     };
 
-    let rendered = html_content.replace("{{USER_SECTION}}", &user_html);
+    let auth_nav_html = if is_authenticated {
+        r#"<a href="/history">History</a>
+           <form action="/logout" method="POST" class="logout-form">
+               <button type="submit" class="nav-btn">Log out</button>
+           </form>"#
+    } else {
+        r#"<a href="/register">Register</a>
+           <a href="/login">Log in</a>"#
+    };
+
+    let rendered = html_content
+        .replace("{{USER_SECTION}}", &user_html)
+        .replace("{{AUTH_NAV}}", auth_nav_html);
+
     Html(rendered)
 }
 
@@ -129,7 +143,7 @@ pub async fn history_page(
     let posts_html = if let Some(cookie) = jar.get("username") {
         crate::posts::render_user_posts(&pool, cookie.value()).await
     } else {
-        "<p>You must log in to view your history faggy ahh noob not even faggy honestly just weird tbh it's genuinely weird dude wtf dude ur so weird oh my genuine god ur so weird fricking foid</p>".to_string()
+        r#"<p class="empty-state">You must <a href="/login">log in</a> to view your post history.</p>"#.to_string()
     };
     let mut page = render_page("static/history.html", &jar, &pool).await.0;
     page = page.replace("{{POSTS_SECTION}}", &posts_html);

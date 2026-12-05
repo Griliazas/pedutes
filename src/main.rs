@@ -23,7 +23,7 @@ use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 #[tokio::main]
 async fn main() {
 
-    //cia jungiam duombaze :)
+    //cia jungiam duombaze
 
     let options = SqliteConnectOptions::new()
         .filename("forum.db")
@@ -32,7 +32,7 @@ async fn main() {
 
     let pool = SqlitePool::connect_with(options)
         .await
-        .expect("Failed to connect to database :3");
+        .expect("Failed to connect to database");
 
     //cia musu sql table susikuria
 
@@ -59,7 +59,7 @@ async fn main() {
     )
     .execute(&pool)
     .await
-    .expect("Failed to create table :3");
+    .expect("Failed to create table");
 
     //tikrinam ar avatar column egzistuoja
 
@@ -69,7 +69,7 @@ async fn main() {
     )
     .fetch_one(&pool)
     .await
-    .expect("Failed to check avatar column :c");
+    .expect("Failed to check avatar column");
 
     //jeigu neegzistuoja, pridedam
 
@@ -81,7 +81,7 @@ async fn main() {
         )
         .execute(&pool)
         .await
-        .expect("Failed to add avatar column :c");
+        .expect("Failed to add avatar column");
     }
 
         //posts table
@@ -154,7 +154,7 @@ async fn main() {
         )
         .execute(&pool)
         .await
-        .expect("Failed to add tag column :c");
+        .expect("Failed to add tag column");
     }
 
     sqlx::query(
@@ -171,9 +171,9 @@ async fn main() {
     )
     .execute(&pool)
     .await
-    .expect("Votes table ispiso tavo mama :(");
+    .expect("Failed to create votes table");
 
-    println!("Database connected :3");
+    println!("Database connected");
 
     // prideta del daug psl username ir uhh dabar nav kitaip rasomi jo
     //sitame gali paziet kaip callinamos funkcijos is kitu failu :p
@@ -192,7 +192,7 @@ let app = Router::new()
     .route("/history",get(pages::history_page))
     .route("/login", get(pages::login_page).post(user::login_user))
     .route("/register", get(pages::register_page).post(user::register_user))
-    .route("/logout", get(user::logout_user))
+    .route("/logout", post(user::logout_user))
     .route("/avatar", post(user::change_avatar))
     .route("/comment", post(posts::create_comment))
     .nest_service("/static", ServeDir::new("static"))

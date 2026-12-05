@@ -94,40 +94,42 @@ const profileAvatar = document.getElementById("profile-avatar");
 const avatarDropdown = document.querySelector(".avatar-dropdown");
 const avatarStatus = document.getElementById("avatar-status");
 
-avatarOptions.forEach(option => {
-    option.addEventListener("click", async () => {
-        const avatar = option.dataset.avatar;
+if (profileAvatar && avatarDropdown && avatarStatus) {
+    avatarOptions.forEach(option => {
+        option.addEventListener("click", async () => {
+            const avatar = option.dataset.avatar;
 
-        avatarOptions.forEach(btn => btn.disabled = true);
-        avatarStatus.textContent = "";
+            avatarOptions.forEach(btn => btn.disabled = true);
+            avatarStatus.textContent = "";
 
-        try {
-            const response = await fetch("/avatar", {
-                method:"POST",
-                headers: {
-                    "Content-Type":
-                    "application/x-www-form-urlencoded"
-                },
-                body: new URLSearchParams({
-                    avatar: avatar
-                })
-            });
+            try {
+                const response = await fetch("/avatar", {
+                    method:"POST",
+                    headers: {
+                        "Content-Type":
+                        "application/x-www-form-urlencoded"
+                    },
+                    body: new URLSearchParams({
+                        avatar: avatar
+                    })
+                });
 
-            if (!response.ok) {
-                avatarStatus.textContent = await response.text();
-                return;
+                if (!response.ok) {
+                    avatarStatus.textContent = await response.text();
+                    return;
+                }
+
+                profileAvatar.src = `/res/avatars/pic${avatar}.png`;
+                avatarDropdown.open = false;
+            } catch (error) {
+                avatarStatus.textContent = "Could not update avatar :(";
+                console.error(error);
+            } finally {
+                avatarOptions.forEach(btn => btn.disabled = false);
             }
-
-            profileAvatar.src = `/res/avatars/pic${avatar}.png`;
-            avatarDropdown.open = false;
-        } catch (error) {
-            avatarStatus.textContent = "Could not update avatar :(";
-            console.error(error);
-        } finally {
-            avatarOptions.forEach(btn => btn.disabled = false);
-        }
+        });
     });
-});
+}
 
 //filtravimui
 

@@ -132,7 +132,7 @@ pub async fn render_writeups(pool: &SqlitePool, username: Option<&str>) -> Strin
                         <button type="submit" name="vote" value="1"
                             class="vote-btn upvote {}"
                             aria-label="Upvote">
-                            <i class="bxf bx-arrow-big-up"></i>
+                            <i class="bxf bx-arrow-big-up" aria-hidden="true"></i>
                         </button>
                         
                         <span class="vote-score {}">{score}</span>
@@ -140,7 +140,7 @@ pub async fn render_writeups(pool: &SqlitePool, username: Option<&str>) -> Strin
                         <button type="submit" name="vote" value="-1"
                             class="vote-btn downvote {}"
                             aria-label="Downvote">
-                            <i class="bxf bx-arrow-big-down"></i>
+                            <i class="bxf bx-arrow-big-down" aria-hidden="true"></i>
                         </button>
                     </form>
 

@@ -2,11 +2,12 @@
 <html lang="lt">
 <head>
     <meta charset="UTF-8">
-    <title>Recommendations</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CTFai · Recommendations</title>
 	<link href="https://cdn.boxicons.com/3.0.8/fonts/filled/boxicons-filled.min.css" rel="stylesheet">
-	<link rel="icon" type="image/x-icon" href="../res/icon.png">
-    <link rel="stylesheet" href="../static/styles.css">
-	<link href="[https://fonts.googleapis.com/css2?family=VT323&display=swap](https://fonts.googleapis.com/css2?family=VT323&display=swap)" rel="stylesheet">
+	<link rel="icon" type="image/x-icon" href="/res/icon.png">
+    <link rel="stylesheet" href="/static/styles.css">
+	<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 </head>
 <body>
     <header>
@@ -16,11 +17,7 @@
         <h2><i class="bxf bx-dino"></i>CTFai · Recommendations</h2>
 
         <nav class="user-nav" aria-label="user nav">
-			<a href="">Profile</a>
-			<a href="/history">History</a>
-			<a href="">Settings</a>
-			<a href="../static/register.html">Register</a>
-			<a href="../static/login.html">Log in</a>
+			{{AUTH_NAV}}
 		</nav>
 
         <!-- nav header -->
@@ -38,92 +35,90 @@
 		<section class="sidebar-box cat-corner">
 		<ul>
 		<h3>Cats of the week</h3>
-		<img src="../res/meimei.jpg" alt="meimei">
+		<img src="/res/meimei.jpg" alt="meimei">
 		<li>Mei Mei</li>
 		<br>
-		<img src="../res/zuvyte.jpg" alt="zuvyte">
+		<img src="/res/zuvyte.jpg" alt="zuvyte">
 		<li>Zuvyte</li>
 		</ul>
 	</section>
 		
-		<section>
+		<section class="sidebar-footer">
 			<footer>
-			<a><i class="bxf bx-user"></i> GJ IJ</a>
+			<a><i class="bxf bx-user"></i> GJ &amp; IJ · 2026</a>
 			<a><i class="bxf bx-home-alt"></i> Taikos pr. 13</a>
-			<a><i class="bxf bx-discussion"></i> Susisiekite minde.lol</a>
-			<a><i class="bxf bx-dumbbell-alt"></i> Pramone UP</a>
-			<a><i class="bxf bx-skull"></i> Sestasis pojutis degs </a>
+			<a href="mailto:contact@ctfai.lt"><i class="bxf bx-discussion"></i> contact@ctfai.lt</a>
 			</footer>
 		</section>
 	</aside>
 
 <main class="posts-card">
-	<div class="posts-top">
-	<div>
-		<form action="/post" method="POST" class="post-form">
-		<textarea class="textbox" name="content" placeholder="Whaooooow..." maxlength="1000" required></textarea>
-		<div class="post-bottom">
-			<div id="word-count">
-				<span id="current">0</span> /
-				<span id="maximum">1000</span>
-			</div>
-			<select name="tag" class="tag-select">
-				<option value="General">General</option>
-				<option value="Web">Web</option>
-				<option value="Crypto">Crypto</option>
-				<option value="Rev">Rev</option>
-				<option value="Pwn">Pwn</option>
-				<option value="Forensics">Forensics</option>
-				<option value="OSINT">OSINT</option>
-				<option value="Misc">Misc</option>
-			</select>
-			<button type="submit" class="btn">Post</button>
-		</div>
-		</form>
-	</div>
+    <div class="posts-top">
+        <div>
+            <form action="/post" method="POST" class="post-form">
+                <label for="post-content" class="sr-only">Recommendation content</label>
+                <textarea id="post-content" class="textbox" name="content" placeholder="Share a recommendation..." maxlength="1000" required></textarea>
+                <div class="post-bottom">
+                    <div id="word-count">
+                        <span id="current">0</span> /
+                        <span id="maximum">1000</span>
+                    </div>
+                    <label for="post-tag" class="sr-only">Category</label>
+                    <select id="post-tag" name="tag" class="tag-select">
+                        <option value="General">General</option>
+                        <option value="Web">Web</option>
+                        <option value="Crypto">Crypto</option>
+                        <option value="Rev">Rev</option>
+                        <option value="Pwn">Pwn</option>
+                        <option value="Forensics">Forensics</option>
+                        <option value="OSINT">OSINT</option>
+                        <option value="Misc">Misc</option>
+                    </select>
+                    <button type="submit" class="btn">Post</button>
+                </div>
+            </form>
+        </div>
 
-	<div class="filter-box">
-		<div class="filter-buttons" id="tag-filter">
-			<button type="button" class="filter-btn active" data-filter="all">All</button>
-			<button type="button" class="filter-btn" data-filter="General">General</button>
-			<button type="button" class="filter-btn" data-filter="Web">Web</button>
-			<button type="button" class="filter-btn" data-filter="Crypto">Crypto</button>
-			<button type="button" class="filter-btn" data-filter="Rev">Rev</button>
-			<button type="button" class="filter-btn" data-filter="Pwn">Pwn</button>
-			<button type="button" class="filter-btn" data-filter="Forensics">Forensics</button>
-			<button type="button" class="filter-btn" data-filter="OSINT">OSINT</button>
-			<button type="button" class="filter-btn" data-filter="Misc">Misc</button>
-		</div>
-	</div>
-	</div>
+        <div class="filter-box">
+            <div class="filter-buttons" id="tag-filter" role="group" aria-label="Filter by category">
+                <button type="button" class="filter-btn active" data-filter="all">All</button>
+                <button type="button" class="filter-btn" data-filter="General">General</button>
+                <button type="button" class="filter-btn" data-filter="Web">Web</button>
+                <button type="button" class="filter-btn" data-filter="Crypto">Crypto</button>
+                <button type="button" class="filter-btn" data-filter="Rev">Rev</button>
+                <button type="button" class="filter-btn" data-filter="Pwn">Pwn</button>
+                <button type="button" class="filter-btn" data-filter="Forensics">Forensics</button>
+                <button type="button" class="filter-btn" data-filter="OSINT">OSINT</button>
+                <button type="button" class="filter-btn" data-filter="Misc">Misc</button>
+            </div>
+        </div>
+    </div>
 
-	<div class="posts-feed">
-		{{POSTS_SECTION}}
-	</div>
-	<!--atleisk uz div, diva :p-->
-	<!--go frick yourself kaminskilover05 :)-->
-    </main>
+    <div class="posts-feed">
+        {{POSTS_SECTION}}
+    </div>
+	</main>
 
     <aside class="right-sidebar">
 		<section class="sidebar-box popular-posts">
 			<h3>Popular Posts</h3>
 			<ul class="post-list">
-				<li><a href="../static/writeups.html">Pzda cia writeupai seni</a></li>
-				<li><a href="../static/writeups.html">Pzda cia ANTRI writeupai seni</a></li>
-				<li><a href="../static/recs.html">Hot benedict smells penis cheese</a></li>
-				<li><a href="../static/changelog.html">Holy fucking shit they actually update?</a></li>
+				<li><a href="/writeups">Latest CTF Write-ups</a></li>
+				<li><a href="/recs">Top Challenge Recommendations</a></li>
+				<li><a href="/changelog">Latest Platform Updates</a></li>
+			</ul>
 			</section>
-		
 		<section class="sidebar-box leaderboard">
-			<h3>Leaderboard</h3>
+			<h3><i class="bxf bx-people-diversity" aria-hidden="true"></i>Leaderboard</h3>
 			<ol class="leaderboard-list">
 				<li><span>1. Gerardas</span> <span> 999 aura points</span> </li>
 				<li><span>2. Ieva</span> <span> 998 aura points</span> </li>
 				<li><span>3. Augustas</span> <span> 950 aura points</span> </li>
 				<li><span>4. Benediktas</span> <span> 450 aura points</span> </li>
 				<li><span>5. Adamas</span> <span> -300 aura points</span> </li>
+			</ol>
 		</section>
 	</aside>
-<script src="../static/script.js"></script>
+<script src="/static/script.js"></script>
 </body>
 </html>
