@@ -1570,3 +1570,7 @@ main.card:has(form[action="/settings/username"]) .delete-confirm-box {
         gap: 10px;
     }
 }
+
+.writeup-footer-spaced {
+    margin-top: 20px;
+}

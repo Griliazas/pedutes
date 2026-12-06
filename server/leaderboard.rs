@@ -7,6 +7,8 @@ fn escape_html(input: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+        .replace('{', "&#123;")
+        .replace('}', "&#125;")
 }
 
 pub async fn render_popular_posts(pool: &SqlitePool) -> String {

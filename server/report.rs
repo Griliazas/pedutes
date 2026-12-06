@@ -7,6 +7,8 @@ fn escape_html(input: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+        .replace('{', "&#123;")
+        .replace('}', "&#125;")
 }
 
 // Aura formula: (Write-ups * 10) + (Recommendations * 5) + net votes received
@@ -192,7 +194,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
                 <h1>CTFai Platform Summary Report</h1>
                 <p class="report-meta">Generated at: {generated_at} UTC</p>
             </div>
-            <button type="button" class="btn no-print" onclick="window.print()">Print / Save PDF</button>
+            <button type="button" id="print-btn" class="btn no-print">Print / Save PDF</button>
         </div>
 
         <section class="report-stats-grid">

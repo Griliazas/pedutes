@@ -16,9 +16,16 @@ mod report;
 #[path = "../server/leaderboard.rs"]
 mod leaderboard;
 
+#[path = "../server/ratelimit.rs"]
+mod ratelimit;
+
+#[path = "../server/security.rs"]
+mod security;
+
 //rs failu locations ^^^ ir deklaravimas
 
 use axum::{
+    middleware,
     routing::{get, post},
     Router,
 };
@@ -238,6 +245,26 @@ async fn main() {
     .await
     .expect("Failed to create votes table");
 
+    // ADMIN_USERNAMES: kableliu atskirtas sarasas jau uzsiregistravusiu vartotoju,
+    // kuriems suteikiama admin role kiekvieno paleidimo metu (pvz. ADMIN_USERNAMES=jonas,ona).
+    // Jei vartotojas dar neuzsiregistraves, jis praleidziamas su perspejimu.
+    if let Ok(list) = std::env::var("ADMIN_USERNAMES") {
+        for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            let result = sqlx::query("UPDATE users SET role = 'admin' WHERE username = ?")
+                .bind(name)
+                .execute(&pool)
+                .await;
+
+            match result {
+                Ok(r) if r.rows_affected() > 0 => println!("Admin role granted: {name}"),
+                Ok(_) => println!(
+                    "ADMIN_USERNAMES: user '{name}' not found (register first, then restart)"
+                ),
+                Err(e) => println!("ADMIN_USERNAMES: failed for '{name}': {e}"),
+            }
+        }
+    }
+
     println!("Database connected");
 
     // prideta del daug psl username ir uhh dabar nav kitaip rasomi jo
@@ -271,7 +298,9 @@ let app = Router::new()
     .route("/settings/delete", post(user::delete_account))
     .nest_service("/static", ServeDir::new("static"))
     .nest_service("/res", ServeDir::new("res"))
-    .with_state(pool);
+    .with_state(pool)
+    .layer(middleware::from_fn(ratelimit::limit_auth))
+    .layer(middleware::from_fn(security::add_security_headers));
 
     // adresas ir portas is env: HOST (default 127.0.0.1) ir PORT (default 3000)
     // docker/PaaS: HOST=0.0.0.0
@@ -285,7 +314,10 @@ let app = Router::new()
 
     println!("http://{addr}");
 
-    axum::serve(listener, app)
-        .await
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
         .unwrap();
 }

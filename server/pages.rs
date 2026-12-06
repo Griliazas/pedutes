@@ -16,6 +16,8 @@ fn escape_html(input: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+        .replace('{', "&#123;")
+        .replace('}', "&#125;")
 }
 
 fn apply_tag_selection(mut html: String, current_tag: &str) -> String {

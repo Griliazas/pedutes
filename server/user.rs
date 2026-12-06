@@ -69,6 +69,35 @@ pub fn char_len(s: &str) -> usize {
     s.replace("\r\n", "\n").chars().count()
 }
 
+// Argon2 yra CPU intensyvus, todel vykdomas atskiroje gijoje (spawn_blocking),
+// kad neuzblokuotu tokio worker'iu.
+async fn hash_password_blocking(password: String) -> Option<String> {
+    tokio::task::spawn_blocking(move || {
+        let salt = SaltString::generate(&mut OsRng);
+        let hashed = Argon2::default()
+            .hash_password(password.as_bytes(), &salt)
+            .map(|h| h.to_string());
+        hashed.ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+// Some(true/false) = patikrinta; None = klaida (blogas hash formatas arba gijos klaida)
+async fn verify_password_blocking(stored_hash: String, password: String) -> Option<bool> {
+    tokio::task::spawn_blocking(move || {
+        let parsed = PasswordHash::new(&stored_hash).ok()?;
+        let ok = Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok();
+        Some(ok)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[derive(Deserialize)]
 pub struct LogoutForm {
     csrf_token: Option<String>,
@@ -120,18 +149,12 @@ pub async fn register_user(
             .into_response();
     }
 
-    let salt = SaltString::generate(&mut OsRng);
-    let password_hash = match Argon2::default()
-        .hash_password(form.password.as_bytes(), &salt)
-    {
-        Ok(hash) => hash.to_string(),
-        Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Could not process registration.",
-            )
-                .into_response();
-        }
+    let Some(password_hash) = hash_password_blocking(form.password.clone()).await else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not process registration.",
+        )
+            .into_response();
     };
 
     let result = sqlx::query(
@@ -177,20 +200,15 @@ pub async fn login_user(
         }
     };
 
-    let parsed_hash = match PasswordHash::new(&stored_hash) {
-        Ok(hash) => hash,
-        Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Password verification error.",
-            )
-                .into_response();
-        }
+    let Some(password_correct) =
+        verify_password_blocking(stored_hash, form.password.clone()).await
+    else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Password verification error.",
+        )
+            .into_response();
     };
-
-    let password_correct = Argon2::default()
-        .verify_password(form.password.as_bytes(), &parsed_hash)
-        .is_ok();
 
     if password_correct {
         if let Some(old_cookie) = jar.get("session_id") {
@@ -353,27 +371,20 @@ pub async fn update_password(
         return (StatusCode::UNAUTHORIZED, "User not found.").into_response();
     };
 
-    let parsed_hash = match PasswordHash::new(&hash) {
-        Ok(h) => h,
-        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Password error.").into_response(),
-    };
-
     // Patikriname ar teisingai įvestas esamas slaptažodis
-    let password_correct = Argon2::default()
-        .verify_password(form.current_password.as_bytes(), &parsed_hash)
-        .is_ok();
+    let Some(password_correct) =
+        verify_password_blocking(hash, form.current_password.clone()).await
+    else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "Password error.").into_response();
+    };
 
     if !password_correct {
         return Redirect::to("/settings?error=invalid_current_password").into_response();
     }
 
     // Sugeneruojame naują hash'ą naujam slaptažodžiui
-    let salt = SaltString::generate(&mut OsRng);
-    let new_password_hash = match Argon2::default()
-        .hash_password(form.new_password.as_bytes(), &salt)
-    {
-        Ok(h) => h.to_string(),
-        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Could not hash password.").into_response(),
+    let Some(new_password_hash) = hash_password_blocking(form.new_password.clone()).await else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "Could not hash password.").into_response();
     };
 
     // Atnaujiname duomenų bazėje
@@ -384,7 +395,21 @@ pub async fn update_password(
         .await;
 
     match result {
-        Ok(_) => Redirect::to("/settings?success=password_updated").into_response(),
+        Ok(_) => {
+            // Atjungiame visas kitas sesijas (kitus irenginius), paliekame tik dabartine
+            let current_id = jar
+                .get("session_id")
+                .map(|c| c.value().to_string())
+                .unwrap_or_default();
+
+            let _ = sqlx::query("DELETE FROM sessions WHERE username = ? AND id != ?")
+                .bind(&session.username)
+                .bind(&current_id)
+                .execute(&pool)
+                .await;
+
+            Redirect::to("/settings?success=password_updated").into_response()
+        }
         Err(_) => Redirect::to("/settings?error=password_failed").into_response(),
     }
 }

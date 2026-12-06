@@ -229,3 +229,8 @@ document.querySelectorAll('form[method="POST" i]').forEach(form => {
         }
     });
 });
+
+const printBtn = document.getElementById("print-btn");
+if (printBtn) {
+    printBtn.addEventListener("click", () => window.print());
+}

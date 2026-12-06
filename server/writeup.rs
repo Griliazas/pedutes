@@ -15,6 +15,8 @@ fn escape_html(input: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+        .replace('{', "&#123;")
+        .replace('}', "&#125;")
 }
 
 fn valid_tag(tag: &str) -> Option<&'static str> {
@@ -518,7 +520,7 @@ pub async fn render_single_writeup(
                 </details>
             </div>
 
-            <div class="writeup-footer" style="margin-top: 20px;">
+            <div class="writeup-footer writeup-footer-spaced">
                 <a href="/writeups" class="btn">Back</a>
             </div>
         </article>"#,
