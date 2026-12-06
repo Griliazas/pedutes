@@ -1,3 +1,5 @@
+// writeupu failas, cia visa writeup logika
+//atleiskit kad realiai dauguma sito failo atitinka postunu bet techniskai 2 skirtingi dalykai tai jo...
 use crate::user::{char_len, SessionUser};
 use axum::{
     extract::{Form, Path, State},
@@ -8,6 +10,8 @@ use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use sqlx::SqlitePool;
 
+// Pakeicia pavojingus simbolius!
+// XSS apsauga bam bam bim bim bam bam
 fn escape_html(input: &str) -> String {
     input
         .replace('&', "&amp;")
@@ -19,6 +23,7 @@ fn escape_html(input: &str) -> String {
         .replace('}', "&#125;")
 }
 
+// tagas tik is saraso
 fn valid_tag(tag: &str) -> Option<&'static str> {
     match tag {
         "General" => Some("General"),
@@ -33,6 +38,7 @@ fn valid_tag(tag: &str) -> Option<&'static str> {
     }
 }
 
+// forma naujam writeupui ir redagavimui
 #[derive(Deserialize)]
 pub struct WriteupForm {
     pub title: String,
@@ -42,11 +48,13 @@ pub struct WriteupForm {
     pub csrf_token: Option<String>,
 }
 
+// forma kai reikia tik CSRF (pvz delete)
 #[derive(Deserialize)]
 pub struct CsrfOnlyForm {
     pub csrf_token: Option<String>,
 }
 
+// balsavimas
 #[derive(Deserialize)]
 pub struct WriteupVoteForm {
     pub writeup_id: i64,
@@ -54,6 +62,7 @@ pub struct WriteupVoteForm {
     pub csrf_token: Option<String>,
 }
 
+// komentaro forma
 #[derive(Deserialize)]
 pub struct WriteupCommentForm {
     pub writeup_id: i64,
@@ -61,6 +70,7 @@ pub struct WriteupCommentForm {
     pub csrf_token: Option<String>,
 }
 
+// paieskos ir filtru parametrai is URL 
 #[derive(Deserialize)]
 pub struct WriteupFilterQuery {
     pub q: Option<String>,
@@ -69,6 +79,7 @@ pub struct WriteupFilterQuery {
     pub sort: Option<String>,
 }
 
+// randa writeupa pagal id
 pub async fn get_writeup_by_id(
     pool: &SqlitePool,
     id: i64,
@@ -83,27 +94,38 @@ pub async fn get_writeup_by_id(
     .unwrap_or(None)
 }
 
+// naujas writeupas
 pub async fn create_writeup(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<WriteupForm>,
 ) -> axum::response::Response {
+    // ar prisijunges?
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return (StatusCode::UNAUTHORIZED, "Please log in to create a write-up.").into_response();
     };
 
+    // ar zetonelis geras
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeoutinti negali rasyt (amelija)
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // nukerpam tarpus is krastu
     let title = form.title.trim();
     let description = form.description.trim();
     let content = form.content.trim();
 
+    // visi laukai privalomi
     if title.is_empty() || description.is_empty() || content.is_empty() {
         return (StatusCode::BAD_REQUEST, "Please fill in all fields.").into_response();
     }
 
+    // limitai: pavadinimas 150, aprasymas 400, turinys 20000 as visdar pykstu kad buvo istrinta ne benai ne jis per didelis
     if char_len(title) > 150 || char_len(description) > 400 || char_len(content) > 20000 {
         return (
             StatusCode::BAD_REQUEST,
@@ -112,10 +134,12 @@ pub async fn create_writeup(
             .into_response();
     }
 
+    // tagas tik is saraso
     let Some(tag) = valid_tag(&form.tag) else {
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
+    // irasom i db
     let result = sqlx::query(
         "INSERT INTO writeups (username, title, description, content, tag) VALUES (?, ?, ?, ?, ?)",
     )
@@ -133,24 +157,34 @@ pub async fn create_writeup(
     }
 }
 
+// writeupo redagavimas
 pub async fn update_writeup(
     Path(id): Path<i64>,
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<WriteupForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeout tikrinam ir cia
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // ieskom writeupo, jei nera tai 404
     let Some((author, _, _, _, _)) = get_writeup_by_id(&pool, id).await else {
         return (StatusCode::NOT_FOUND, "Write-up not found.").into_response();
     };
 
+    // redaguoti gali autorius arba adminas
     if !session.can_manage(&author) {
         return (
             StatusCode::FORBIDDEN,
@@ -159,6 +193,7 @@ pub async fn update_writeup(
             .into_response();
     }
 
+    // tos pacios patikros kaip kuriant
     let title = form.title.trim();
     let description = form.description.trim();
     let content = form.content.trim();
@@ -179,6 +214,7 @@ pub async fn update_writeup(
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
+    // atnaujinam
     let result = sqlx::query(
         "UPDATE writeups SET title = ?, description = ?, content = ?, tag = ? WHERE id = ?",
     )
@@ -190,6 +226,7 @@ pub async fn update_writeup(
     .execute(&pool)
     .await;
 
+    // po redagavimo griztam i tipa writeupa, ne i sarasa
     match result {
         Ok(_) => Redirect::to(&format!("/writeup/{id}")).into_response(),
         Err(_) => (
@@ -200,24 +237,30 @@ pub async fn update_writeup(
     }
 }
 
+// writeupo trynimas
+// timeout tikrinimo nera, tai timeoutintas gali istrinti sava writeupa
 pub async fn delete_writeup(
     Path(id): Path<i64>,
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<CsrfOnlyForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // ieskom writeupo
     let Some((author, _, _, _, _)) = get_writeup_by_id(&pool, id).await else {
         return (StatusCode::NOT_FOUND, "Write-up not found.").into_response();
     };
 
+    // trinti gali autorius arba adminas
     if !session.can_manage(&author) {
         return (
             StatusCode::FORBIDDEN,
@@ -241,14 +284,18 @@ pub async fn delete_writeup(
     }
 }
 
+// edit ir delete mygtukai, rodomi tik autoriui arba adminui
 fn render_owner_actions(id: i64, author: &str, session: Option<&SessionUser>) -> String {
+    // sveciui nieko
     let Some(s) = session else {
         return String::new();
     };
+    // ne tavo writeupas ir ne adminas, tai nieko nebus
     if !s.can_manage(author) {
         return String::new();
     }
 
+    // delete su patvirtinimu
     format!(
         r#"<div class="owner-actions">
             <a href="/writeup/{id}/edit" class="btn">Edit</a>
@@ -267,6 +314,7 @@ fn render_owner_actions(id: i64, author: &str, session: Option<&SessionUser>) ->
     )
 }
 
+// writeupu sarasas writeups.html puslapiui
 pub async fn render_writeups_filtered(
     pool: &SqlitePool,
     session: Option<&SessionUser>,
@@ -275,14 +323,21 @@ pub async fn render_writeups_filtered(
     min_score: Option<i64>,
     sort: &str,
 ) -> String {
+    // sveciui username nera, o csrf tuscias
     let username = session.map(|s| s.username.as_str());
     let csrf_token = session.map(|s| s.csrf_token.as_str()).unwrap_or("");
 
+    // paieska
     let q_trimmed = query.trim();
     let q_like = format!("%{q_trimmed}%");
+    // tuscias tagas = visi, o sortas tik top arba newest
     let tag_val = if tag_filter.is_empty() { "all" } else { tag_filter };
     let sort_val = if sort == "top" { "top" } else { "newest" };
 
+    // writeupai + avataras + balsu suma + ar balsuota
+    // visi filtrai viena uzklausa, viskas per bind tai SQL injection nera
+    // paieska pavadinime, aprasyme ir autoriaus varde
+    // jei sort = top tai pagal balus, o lygiosios ir newest pagal id
     let writeups: Vec<(i64, String, String, String, String, i64, i64, i64)> = sqlx::query_as(
         "SELECT writeups.id, writeups.username, writeups.title, writeups.description,
                 COALESCE(writeups.tag, 'Misc'), COALESCE(users.avatar, 1),
@@ -318,17 +373,24 @@ pub async fn render_writeups_filtered(
     for (id, author, title, description, tag, avatar, score, user_vote) in writeups {
         let avatar_src = format!("/res/avatars/pic{}.png", avatar);
         let safe_tag = escape_html(&tag);
+
+        // pazymim mygtuka
         let upvote_class = if user_vote == 1 { "active" } else { "" };
         let downvote_class = if user_vote == -1 { "active" } else { "" };
 
+        // skaiciaus spalva pagal mano balsa
         let score_class = match user_vote {
             1 => "positive",
             -1 => "negative",
             _ => "",
         };
 
+        // edit/delete mygtukai (jei tavo)
         let owner_actions_html = render_owner_actions(id, &author, session);
 
+        // vienas writeupas sarase
+        // autorius, pavadinimas, tagas, aprasymas, balsai, read more
+        // viskas kas is vartotojo apsaugota nuo XSS, pilno turinio cia nera
         html.push_str(&format!(
             r#"<section class="post-box">
                 <div class="post-user">
@@ -382,6 +444,7 @@ pub async fn render_writeups_filtered(
         ));
     }
 
+    // jei nieko nerado, rodom zinute
     if html.is_empty() {
         html = r#"<p class="empty-state">No write-ups match your search criteria.</p>"#.to_string();
     }
@@ -389,14 +452,18 @@ pub async fn render_writeups_filtered(
     html
 }
 
+// vienas writeupas su pilnu turiniu, balsais ir komentarais
+// None jei tokio nera
 pub async fn render_single_writeup(
     pool: &SqlitePool,
     writeup_id: i64,
     session: Option<&SessionUser>,
 ) -> Option<String> {
+    // sveciui username nera, o csrf tuscias
     let username = session.map(|s| s.username.as_str());
     let csrf_token = session.map(|s| s.csrf_token.as_str()).unwrap_or("");
 
+    // writeupas + avataras + balsu suma + ar as jau balsavau
     let row: Option<(String, String, String, String, String, i64, i64, i64, i64)> = sqlx::query_as(
         "SELECT writeups.username, writeups.title, writeups.description, writeups.content,
                 COALESCE(writeups.tag, 'Misc'), COALESCE(users.avatar, 1),
@@ -416,21 +483,26 @@ pub async fn render_single_writeup(
     .await
     .unwrap_or(None);
 
+    // ? grazina None jei nerado
     let (author, title, description, content, tag, avatar, id, score, user_vote) = row?;
 
     let avatar_src = format!("/res/avatars/pic{}.png", avatar);
     let safe_tag = escape_html(&tag);
+    // turinys apsaugotas nuo XSS
     let safe_content = escape_html(&content);
 
+    // pazymim mygtuka
     let upvote_class = if user_vote == 1 { "active" } else { "" };
     let downvote_class = if user_vote == -1 { "active" } else { "" };
 
+    // skaiciaus spalva pagal mano balsa
     let score_class = match user_vote {
         1 => "positive",
         -1 => "negative",
         _ => "",
     };
 
+    // komentarai siam writeupui, seniausi virsuje kaip per minde.lol musu dieva
     let comments: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT writeup_comments.username, writeup_comments.content, COALESCE(users.avatar, 1)
          FROM writeup_comments
@@ -443,6 +515,7 @@ pub async fn render_single_writeup(
     .await
     .unwrap_or_default();
 
+    // komentaru skaicius ir html, autorius ir turinys apsaugoti nuo XSS
     let comment_count = comments.len();
     let mut comments_html = String::new();
     for (c_author, c_content, c_avatar) in comments {
@@ -460,6 +533,7 @@ pub async fn render_single_writeup(
         ));
     }
 
+    // komentaro forma tik prisijungusiem, sveciui nuoroda i login
     let comment_form_html = if session.is_some() {
         format!(
             r#"<form action="/writeup/comment" method="POST" class="comment-form">
@@ -473,8 +547,10 @@ pub async fn render_single_writeup(
         r#"<p class="comment-login-prompt"><a href="/login">Login</a> to comment</p>"#.to_string()
     };
 
+    // edit/delete mygtukai
     let owner_actions_html = render_owner_actions(id, &author, session);
 
+    // visas writeupas
     Some(format!(
         r#"<article class="post-box writeup-full">
             <div class="post-user">
@@ -534,28 +610,39 @@ pub async fn render_single_writeup(
     ))
 }
 
+// balsavimas up/down
 pub async fn vote_writeup(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<WriteupVoteForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeoutintas negali balsuoti
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // tik +1 arba -1 tas pats kaip postuose pagaunat esme
     if form.vote != 1 && form.vote != -1 {
         return (StatusCode::BAD_REQUEST, "Invalid vote.").into_response();
     }
 
+    //arba abu arba nei vieno
     let mut tx = match pool.begin().await {
         Ok(tx) => tx,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
 
+    // jei spaudzia tuo pati balsa antra karta, jis nuimamas
     let deleted = sqlx::query(
         "DELETE FROM writeup_votes WHERE writeup_id = ? AND username = ? AND vote = ?",
     )
@@ -567,6 +654,7 @@ pub async fn vote_writeup(
 
     match deleted {
         Ok(result) => {
+            // nieko neistrinta = tokio balso nebuvo, tai idedam nauja arba pakeiciam sena
             if result.rows_affected() == 0 {
                 let result = sqlx::query(
                     "INSERT INTO writeup_votes (writeup_id, username, vote)
@@ -588,26 +676,37 @@ pub async fn vote_writeup(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 
+    // patvirtinam viska
     if tx.commit().await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
 
+    // griztam i ta pati writeupa
     Redirect::to(&format!("/writeup/{}", form.writeup_id)).into_response()
 }
 
+// komentaro rasymas po writeupu
 pub async fn create_writeup_comment(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<WriteupCommentForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeoutintas negali komentuoti
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // komentaras 1-500 simboliu
     let trimmed = form.content.trim();
     if trimmed.is_empty() || char_len(trimmed) > 500 {
         return (
@@ -626,6 +725,7 @@ pub async fn create_writeup_comment(
     .execute(&pool)
     .await;
 
+    // griztam i ta pati writeupa
     match result {
         Ok(_) => Redirect::to(&format!("/writeup/{}", form.writeup_id)).into_response(),
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Failed to save comment.").into_response(),

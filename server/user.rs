@@ -1,3 +1,6 @@
+// vartotoju failas
+//sesijos, registracija, login, nustatymai
+//siaip jis isejo labai ilgas aciu dievui nerasem visko i main.rs
 use axum::{
     extract::{Form, State},
     http::StatusCode,
@@ -18,12 +21,15 @@ use argon2::{
     Argon2,
 };
 
+// kas yra prisijunges
+// vardas, zetonas, avataras, role ir ar sedi kampe
 #[derive(Clone, Debug)]
 pub struct SessionUser {
     pub username: String,
     pub csrf_token: String,
     pub avatar: i64,
     pub role: String,
+    pub timed_out: bool,
 }
 
 impl SessionUser {
@@ -31,46 +37,77 @@ impl SessionUser {
         self.role == "admin"
     }
 
+    // redaguot ir trint gali savininkas arba adminas
     pub fn can_manage(&self, owner: &str) -> bool {
         self.username == owner || self.is_admin()
     }
+
+    // timeout adminams negalioja, adminai per kieti mmmmmmmmm
+    pub fn is_timed_out(&self) -> bool {
+        self.timed_out && !self.is_admin()
+    }
 }
 
+// jei sedi kampe tai 403
+// naudojam postinant/redaguojant/balsuojant/komentuojant
+pub fn deny_if_timed_out(session: &SessionUser) -> Option<axum::response::Response> {
+    if session.is_timed_out() {
+        Some(
+            (
+                StatusCode::FORBIDDEN,
+                "You are timed out and cannot post, comment or vote right now.",
+            )
+                .into_response(),
+        )
+    } else {
+        None
+    }
+}
+
+// ieskom sesijos pagal slapuka, jei nera arba pasibaigus tai None
 pub async fn current_session(
     jar: &CookieJar,
     pool: &SqlitePool,
 ) -> Option<SessionUser> {
     let session_id = jar.get("session_id")?.value();
 
-    let row: Option<(String, String, i64, String)> = sqlx::query_as(
-        "SELECT s.username, s.csrf_token, u.avatar, u.role
+    // banned = 0, uzbanintas laikomas neprisijungusiu
+    // CASE gale tikrina ar timeout dar galioja (1 arba 0)
+    let row: Option<(String, String, i64, String, i64)> = sqlx::query_as(
+        "SELECT s.username, s.csrf_token, u.avatar, u.role,
+                CASE WHEN u.timeout_until IS NOT NULL
+                          AND u.timeout_until > datetime('now')
+                     THEN 1 ELSE 0 END
          FROM sessions s
          JOIN users u ON s.username = u.username
-         WHERE s.id = ? AND s.expires_at > datetime('now')",
+         WHERE s.id = ? AND s.expires_at > datetime('now') AND u.banned = 0",
     )
     .bind(session_id)
     .fetch_optional(pool)
     .await
     .unwrap_or(None);
 
-    row.map(|(username, csrf_token, avatar, role)| SessionUser {
+    row.map(|(username, csrf_token, avatar, role, timed_out)| SessionUser {
         username,
         csrf_token,
         avatar,
         role,
+        timed_out: timed_out != 0,
     })
 }
 
+// ar zetonelis sutampa su tuo kas sesijoj
 pub fn valid_csrf(expected: &str, submitted: Option<&str>) -> bool {
     submitted == Some(expected)
 }
 
+// ilgis simboliais o ne baitais jo paaiskinimas bus velesniam komentare
 pub fn char_len(s: &str) -> usize {
     s.replace("\r\n", "\n").chars().count()
 }
 
-// Argon2 yra CPU intensyvus, todel vykdomas atskiroje gijoje (spawn_blocking),
-// kad neuzblokuotu tokio worker'iu.
+// argon2 valgo daug CPU tai metam i atskira gija
+// argon2 toks storas
 async fn hash_password_blocking(password: String) -> Option<String> {
     tokio::task::spawn_blocking(move || {
         let salt = SaltString::generate(&mut OsRng);
@@ -84,7 +121,7 @@ async fn hash_password_blocking(password: String) -> Option<String> {
     .flatten()
 }
 
-// Some(true/false) = patikrinta; None = klaida (blogas hash formatas arba gijos klaida)
+// Some(true/false) = patikrinta, None = kazkas sugedo
 async fn verify_password_blocking(stored_hash: String, password: String) -> Option<bool> {
     tokio::task::spawn_blocking(move || {
         let parsed = PasswordHash::new(&stored_hash).ok()?;
@@ -98,22 +135,26 @@ async fn verify_password_blocking(stored_hash: String, password: String) -> Opti
     .flatten()
 }
 
+// logout forma, tik CSRF
 #[derive(Deserialize)]
 pub struct LogoutForm {
     csrf_token: Option<String>,
 }
 
+// atsijungimas
 pub async fn logout_user(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<LogoutForm>,
 ) -> axum::response::Response {
+    // jei turim sesija tai tikrinam zetona
     if let Some(session) = current_session(&jar, &pool).await {
         if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
             return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
         }
     }
 
+    // trinam sesija is db
     if let Some(cookie) = jar.get("session_id") {
         let _ = sqlx::query("DELETE FROM sessions WHERE id = ?")
             .bind(cookie.value())
@@ -121,21 +162,25 @@ pub async fn logout_user(
             .await;
     }
 
+    // ir slapuka is narsykles, tada namo
     let mut cookie = Cookie::from("session_id");
     cookie.set_path("/");
     (jar.remove(cookie), Redirect::to("/")).into_response()
 }
 
+// login ir register forma
 #[derive(Deserialize)]
 pub struct UserForm {
     username: String,
     password: String,
 }
 
+// registracija
 pub async fn register_user(
     State(pool): State<SqlitePool>,
     Form(form): Form<UserForm>,
 ) -> axum::response::Response {
+    // vardas 1-32, slaptazodis 8-128 jo dar pakeitem kad pagal chars ziuretu nes priestai zmogutis galejo irasyt 4 lietuviskas raides
     let username = form.username.trim();
     if username.is_empty()
         || char_len(username) > 32
@@ -149,6 +194,7 @@ pub async fn register_user(
             .into_response();
     }
 
+    // hashinam slaptazodi, niekada nelaikom tekstu kas mes tokie bezdziones?
     let Some(password_hash) = hash_password_blocking(form.password.clone()).await else {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -157,6 +203,7 @@ pub async fn register_user(
             .into_response();
     };
 
+    // irasom, jei vardas uzimtas tai 409
     let result = sqlx::query(
         "INSERT INTO users (username, password_hash)
          VALUES (?, ?)",
@@ -175,6 +222,7 @@ pub async fn register_user(
     }
 }
 
+// prisijungimas
 pub async fn login_user(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
@@ -182,16 +230,18 @@ pub async fn login_user(
 ) -> axum::response::Response {
     let username = form.username.trim();
 
-    let result: Result<Option<(String,)>, _> = sqlx::query_as(
-        "SELECT password_hash FROM users
+    // imam hasha ir ar uzbanintas
+    let result: Result<Option<(String, i64)>, _> = sqlx::query_as(
+        "SELECT password_hash, banned FROM users
          WHERE username = ?",
     )
     .bind(username)
     .fetch_optional(&pool)
     .await;
 
-    let stored_hash = match result {
-        Ok(Some((hash,))) => hash,
+    // nera tokio vartotojo tai ta pati zinute kaip ir blogam slaptazodziui
+    let (stored_hash, banned) = match result {
+        Ok(Some((hash, banned))) => (hash, banned != 0),
         Ok(None) => {
             return (StatusCode::UNAUTHORIZED, "Invalid username or password.").into_response();
         }
@@ -200,6 +250,7 @@ pub async fn login_user(
         }
     };
 
+    // tikrinam slaptazodi
     let Some(password_correct) =
         verify_password_blocking(stored_hash, form.password.clone()).await
     else {
@@ -210,7 +261,13 @@ pub async fn login_user(
             .into_response();
     };
 
+    // banas sakomas tik tam kas zino teisinga slaptazodi
+    if password_correct && banned {
+        return (StatusCode::FORBIDDEN, "This account is banned :(").into_response();
+    }
+
     if password_correct {
+        // sena sesija LAUK
         if let Some(old_cookie) = jar.get("session_id") {
             let _ = sqlx::query("DELETE FROM sessions WHERE id = ?")
                 .bind(old_cookie.value())
@@ -218,13 +275,16 @@ pub async fn login_user(
                 .await;
         }
 
+        // ir visas pasibaigusias, kad nesikauptu
         let _ = sqlx::query("DELETE FROM sessions WHERE expires_at <= datetime('now')")
             .execute(&pool)
             .await;
 
+        // nauji random id ir CSRF zetonas
         let session_id = SaltString::generate(&mut OsRng).to_string();
         let csrf_token = SaltString::generate(&mut OsRng).to_string();
 
+        // sesija galioja 1 diena siaip ilgai gan
         if sqlx::query(
             "INSERT INTO sessions (id, username, csrf_token, expires_at)
              VALUES (?, ?, ?, datetime('now', '+1 day'))",
@@ -243,6 +303,7 @@ pub async fn login_user(
                 .into_response();
         }
 
+        // slapukas http_only SameSite Lax, secure pagal env
         let mut cookie = Cookie::new("session_id", session_id);
         cookie.set_path("/");
         cookie.set_http_only(true);
@@ -255,25 +316,30 @@ pub async fn login_user(
     }
 }
 
+// avataro keitimo forma
 #[derive(Deserialize)]
 pub struct AvatarForm {
     avatar: i64,
     csrf_token: Option<String>,
 }
 
+// avataro keitimas
 pub async fn change_avatar(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<AvatarForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = current_session(&jar, &pool).await else {
         return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
     };
 
+    // CSRF
     if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // avataras turi buti realus failas,
     let avatar_path = format!("res/avatars/pic{}.png", form.avatar);
     if form.avatar < 1 || !std::path::Path::new(&avatar_path).is_file() {
         return (StatusCode::BAD_REQUEST, "Invalid avatar selection.").into_response();
@@ -297,6 +363,7 @@ pub async fn change_avatar(
     }
 }
 
+// nustatymu formos
 #[derive(Deserialize)]
 pub struct UpdateUsernameForm {
     new_username: String,
@@ -315,50 +382,57 @@ pub struct DeleteAccountForm {
     csrf_token: Option<String>,
 }
 
-// 1. Slapyvardžio keitimas
+// user keitimas
 pub async fn update_username(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<UpdateUsernameForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = current_session(&jar, &pool).await else {
         return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
     };
 
+    // CSRF
     if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // vardas
     let new_username = form.new_username.trim();
     if new_username.is_empty() || char_len(new_username) > 32 {
         return (StatusCode::BAD_REQUEST, "Invalid username.").into_response();
     }
 
+    // rename_user pakeicia visur, nebentr jei kazkas kitas turi user tada rodos nieko nerodo bet gal susipras
     match rename_user(&pool, &session.username, new_username).await {
         Ok(()) => Redirect::to("/settings?success=username_updated").into_response(),
         Err(_) => Redirect::to("/settings?error=update_failed").into_response(),
     }
 }
 
-// 2. Slaptažodžio keitimas
+//slaptiko keitimas
 pub async fn update_password(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<UpdatePasswordForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = current_session(&jar, &pool).await else {
         return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
     };
 
+    // CSRF
     if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // naujas slaptazodis 8-128
     if char_len(&form.new_password) < 8 || char_len(&form.new_password) > 128 {
         return (StatusCode::BAD_REQUEST, "Password must be at least 8 characters long.").into_response();
     }
 
-    // Paimame dabartinį slaptažodžio hash'ą iš duomenų bazės, kad patikrintume seną slaptažodį
+    // imam sena hasha, nes reikia patikrinti ar zmogus zino sena slaptazodi
     let stored_hash: Option<(String,)> = sqlx::query_as(
         "SELECT password_hash FROM users WHERE username = ?"
     )
@@ -371,7 +445,7 @@ pub async fn update_password(
         return (StatusCode::UNAUTHORIZED, "User not found.").into_response();
     };
 
-    // Patikriname ar teisingai įvestas esamas slaptažodis
+    // ar sena slaptazodi ivede teisingai
     let Some(password_correct) =
         verify_password_blocking(hash, form.current_password.clone()).await
     else {
@@ -382,12 +456,12 @@ pub async fn update_password(
         return Redirect::to("/settings?error=invalid_current_password").into_response();
     }
 
-    // Sugeneruojame naują hash'ą naujam slaptažodžiui
+    // hashinam nauja
     let Some(new_password_hash) = hash_password_blocking(form.new_password.clone()).await else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "Could not hash password.").into_response();
     };
 
-    // Atnaujiname duomenų bazėje
+    // irasom i db
     let result = sqlx::query("UPDATE users SET password_hash = ? WHERE username = ?")
         .bind(&new_password_hash)
         .bind(&session.username)
@@ -396,7 +470,7 @@ pub async fn update_password(
 
     match result {
         Ok(_) => {
-            // Atjungiame visas kitas sesijas (kitus irenginius), paliekame tik dabartine
+            //paliekam tik sita sesija
             let current_id = jar
                 .get("session_id")
                 .map(|c| c.value().to_string())
@@ -414,21 +488,23 @@ pub async fn update_password(
     }
 }
 
-// 3. Paskyros ištrynimas
+// bombinam paskyra
 pub async fn delete_account(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<DeleteAccountForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = current_session(&jar, &pool).await else {
         return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
     };
 
+    // CSRF
     if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
-    // Ištriname vartotoją (CASCADE ištrins sesijas, postus, writeup'us ir t.t.)
+    // trinam useri postu neber
     let result = sqlx::query("DELETE FROM users WHERE username = ?")
         .bind(&session.username)
         .execute(&pool)
@@ -436,7 +512,7 @@ pub async fn delete_account(
 
     match result {
         Ok(_) => {
-            // Sunaikiname sesijos slapuką
+            // slapuka irgi lauk
             let mut cookie = Cookie::from("session_id");
             cookie.set_path("/");
             (jar.remove(cookie), Redirect::to("/login?success=account_deleted")).into_response()
@@ -445,6 +521,7 @@ pub async fn delete_account(
     }
 }
 
+// ar slapukas secure (tik https), isjungiam su COOKIE_SECURE=false
 fn cookie_secure() -> bool {
     !matches!(
         std::env::var("COOKIE_SECURE").as_deref(),
@@ -452,7 +529,9 @@ fn cookie_secure() -> bool {
     )
 }
 
+// pervadina useri visur kur jis minimas
 async fn rename_user(pool: &SqlitePool, old: &str, new: &str) -> Result<(), sqlx::Error> {
+    // visos lenteles kur reikia pakeisti varda
     const CHILD_UPDATES: [&str; 7] = [
         "UPDATE sessions         SET username = ? WHERE username = ?",
         "UPDATE posts            SET username = ? WHERE username = ?",
@@ -463,19 +542,23 @@ async fn rename_user(pool: &SqlitePool, old: &str, new: &str) -> Result<(), sqlx
         "UPDATE writeup_comments SET username = ? WHERE username = ?",
     ];
 
+    //arba viskas pasikeicia arba nieko
     let mut tx = pool.begin().await?;
 
-    // FK patikra atidedama iki COMMIT; po commit'o pragma išsijungia pati
+    // foreign key patikra atidedam iki commit, kitaip nei viena lentele nesutiks pirma keistis
+    // po commit pati issijungia
     sqlx::query("PRAGMA defer_foreign_keys = ON")
         .execute(&mut *tx)
         .await?;
 
+    // pirma users
     sqlx::query("UPDATE users SET username = ? WHERE username = ?")
         .bind(new)
         .bind(old)
         .execute(&mut *tx)
         .await?;
 
+    // tada visa kita
     for sql in CHILD_UPDATES {
         sqlx::query(sql)
             .bind(new)

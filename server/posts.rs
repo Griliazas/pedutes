@@ -1,3 +1,4 @@
+// postu failas, cia visa recs logika, nedejau writeups nu nes jie biski kitokie kad ir panasus
 use crate::user::{char_len, SessionUser};
 use axum::{
     extract::{Form, Path, State},
@@ -9,6 +10,7 @@ use serde::Deserialize;
 use sqlx::SqlitePool;
 use std::collections::HashMap;
 
+// forma naujam postui ir redagavimui
 #[derive(Deserialize)]
 pub struct PostForm {
     pub content: String,
@@ -16,11 +18,13 @@ pub struct PostForm {
     pub csrf_token: Option<String>,
 }
 
+// forma kai reikia tik CSRF (pvz delete)
 #[derive(Deserialize)]
 pub struct CsrfOnlyForm {
     pub csrf_token: Option<String>,
 }
 
+// balsavimas
 #[derive(Deserialize)]
 pub struct VoteForm {
     pub post_id: i64,
@@ -28,6 +32,7 @@ pub struct VoteForm {
     pub csrf_token: Option<String>,
 }
 
+// komentaro forma
 #[derive(Deserialize)]
 pub struct CommentForm {
     pub post_id: i64,
@@ -35,6 +40,8 @@ pub struct CommentForm {
     pub csrf_token: Option<String>,
 }
 
+// Pakeicia pavojingus simbolius!
+// XSS apsauga bim bim bam bam
 fn escape_html(input: &str) -> String {
     input
         .replace('&', "&amp;")
@@ -46,6 +53,7 @@ fn escape_html(input: &str) -> String {
         .replace('}', "&#125;")
 }
 
+// tagas tik is saraso
 fn valid_tag(tag: &str) -> Option<&'static str> {
     match tag {
         "General" => Some("General"),
@@ -60,6 +68,7 @@ fn valid_tag(tag: &str) -> Option<&'static str> {
     }
 }
 
+// randa posta pagal id: autorius, turinys, tagas (jei tago nera tai Misc)
 pub async fn get_post_by_id(pool: &SqlitePool, id: i64) -> Option<(String, String, String)> {
     sqlx::query_as("SELECT username, content, COALESCE(tag, 'Misc') FROM posts WHERE id = ?")
         .bind(id)
@@ -68,19 +77,28 @@ pub async fn get_post_by_id(pool: &SqlitePool, id: i64) -> Option<(String, Strin
         .unwrap_or(None)
 }
 
+// naujas postas
 pub async fn create_post(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<PostForm>,
 ) -> axum::response::Response {
+    // ar prisijunges?
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return (StatusCode::UNAUTHORIZED, "Log in to post.").into_response();
     };
 
+    // ar zetonelis geras
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeoutinti negali postint (amelija sedi kampe)
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // turinys 1-1000 simboliu
     let trimmed = form.content.trim();
     if trimmed.is_empty() || char_len(trimmed) > 1000 {
         return (
@@ -90,10 +108,12 @@ pub async fn create_post(
             .into_response();
     }
 
+    // tagas tik is saraso
     let Some(tag) = valid_tag(&form.tag) else {
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
+    // irasom i db
     let result = sqlx::query("INSERT INTO posts (username, content, tag) VALUES (?, ?, ?)")
         .bind(&session.username)
         .bind(trimmed)
@@ -107,29 +127,40 @@ pub async fn create_post(
     }
 }
 
+// posto redagavimas
 pub async fn update_post(
     Path(id): Path<i64>,
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<PostForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeout tikrinam ir cia
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // ieskom posto, jei nera tai 404
     let Some((author, _, _)) = get_post_by_id(&pool, id).await else {
         return (StatusCode::NOT_FOUND, "Recommendation not found.").into_response();
     };
 
+    // redaguoti gali autorius arba adminas
     if !session.can_manage(&author) {
         return (StatusCode::FORBIDDEN, "You are not authorized to edit this post.")
             .into_response();
     }
 
+    // tos pacios patikros kaip kuriant
     let trimmed = form.content.trim();
     if trimmed.is_empty() || char_len(trimmed) > 1000 {
         return (
@@ -143,6 +174,7 @@ pub async fn update_post(
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
+    // atnaujinam
     let result = sqlx::query("UPDATE posts SET content = ?, tag = ? WHERE id = ?")
         .bind(trimmed)
         .bind(tag)
@@ -156,24 +188,30 @@ pub async fn update_post(
     }
 }
 
+// posto trynimas
+// timeout tikrinimo nera tai timeoutintas gali istrinti sava posta deja
 pub async fn delete_post(
     Path(id): Path<i64>,
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<CsrfOnlyForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // ieskom posto
     let Some((author, _, _)) = get_post_by_id(&pool, id).await else {
         return (StatusCode::NOT_FOUND, "Recommendation not found.").into_response();
     };
 
+    // trinti gali autorius arba adminas
     if !session.can_manage(&author) {
         return (
             StatusCode::FORBIDDEN,
@@ -193,28 +231,40 @@ pub async fn delete_post(
     }
 }
 
+// balsavimas up/down reddit moment
+//kind stranger thank you for the gold
 pub async fn vote_post(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<VoteForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeoutintas negali balsuoti
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    //+1 arba -1 :P man rodos aisku kodel
     if form.vote != 1 && form.vote != -1 {
         return (StatusCode::BAD_REQUEST, "Invalid vote.").into_response();
     }
 
+    //arba abu arba nei vieno
     let mut tx = match pool.begin().await {
         Ok(tx) => tx,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
 
+    // jei spaudzia tuo pati balsa antra karta, jis nuimamas kaip reddite
     let deleted = sqlx::query(
         "DELETE FROM votes WHERE post_id = ? AND username = ? AND vote = ?",
     )
@@ -226,6 +276,7 @@ pub async fn vote_post(
 
     match deleted {
         Ok(result) => {
+            // nieko neistrinta = tokio balso nebuvo, tai idedam nauja arba pakeiciam sena
             if result.rows_affected() == 0 {
                 let result = sqlx::query(
                     "INSERT INTO votes (post_id, username, vote)
@@ -247,6 +298,7 @@ pub async fn vote_post(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 
+    // patvirtinam viska
     if tx.commit().await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
@@ -254,19 +306,28 @@ pub async fn vote_post(
     Redirect::to("/recs").into_response()
 }
 
+// komentaro rasymas
 pub async fn create_comment(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
     Form(form): Form<CommentForm>,
 ) -> axum::response::Response {
+    // reikia prisijungti
     let Some(session) = crate::user::current_session(&jar, &pool).await else {
         return Redirect::to("/login").into_response();
     };
 
+    // CSRF
     if !crate::user::valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
+    // timeoutintas negali komentuoti
+    if let Some(denied) = crate::user::deny_if_timed_out(&session) {
+        return denied;
+    }
+
+    // komentaras 1-500 chars
     let trimmed = form.content.trim();
     if trimmed.is_empty() || char_len(trimmed) > 500 {
         return (
@@ -291,14 +352,18 @@ pub async fn create_comment(
     }
 }
 
+// edit ir delete mygtukai, rodomi tik autoriui arba adminui
 fn render_owner_actions(id: i64, author: &str, session: Option<&SessionUser>) -> String {
+    // sveciui nieko
     let Some(s) = session else {
         return String::new();
     };
+    // ne tavo postas ir ne adminas, tai nieko negausi >:(
     if !s.can_manage(author) {
         return String::new();
     }
 
+    // delete su patvirtinimu, kad netyciom nenuspaustu
     format!(
         r#"<div class="owner-actions">
             <a href="/post/{id}/edit" class="btn">Edit</a>
@@ -317,10 +382,14 @@ fn render_owner_actions(id: i64, author: &str, session: Option<&SessionUser>) ->
     )
 }
 
+// visi postai /recs puslapiui su balsais ir komentarais
 pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> String {
+    // guest username nera, o csrf tuscias
     let username = session.map(|s| s.username.as_str());
     let csrf_token = session.map(|s| s.csrf_token.as_str()).unwrap_or("");
 
+    // postai + avataras + balsu suma + ar balsavo current user (1, -1 arba 0)
+    // naujausi virsuje
     let posts: Vec<(String, String, String, i64, i64, i64, i64)> = sqlx::query_as(
         "SELECT posts.username, posts.content, COALESCE(posts.tag, 'Misc'), COALESCE(users.avatar, 1),
          posts.id,
@@ -335,6 +404,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
     .await
     .unwrap_or_default();
 
+    // visi komentarai viena uzklausa, ne po viena kiekvienam postui
     let all_comments: Vec<(i64, String, String, i64)> = sqlx::query_as(
         "SELECT comments.post_id, comments.username, comments.content, COALESCE(users.avatar, 1)
          FROM comments
@@ -345,6 +415,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
     .await
     .unwrap_or_default();
 
+    // sugrupuojam komentarus pagal posta
     let mut comments_by_post: HashMap<i64, Vec<(String, String, i64)>> = HashMap::new();
     for (post_id, c_author, c_content, c_avatar) in all_comments {
         comments_by_post
@@ -357,15 +428,19 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
     for (author, content, tag, avatar, id, score, user_vote) in posts {
         let avatar_src = format!("/res/avatars/pic{}.png", avatar);
         let safe_tag = escape_html(&tag);
+
+        // pazymim mygtuka kuri nuspaudem :p
         let upvote_class = if user_vote == 1 { "active" } else { "" };
         let downvote_class = if user_vote == -1 { "active" } else { "" };
 
+        // skaiciaus spalva pagal mano bals
         let score_class = match user_vote {
             1 => "positive",
             -1 => "negative",
             _ => "",
         };
 
+        // komentaru html ir ju skaicius
         let mut comments_html = String::new();
         let comment_count = if let Some(post_comments) = comments_by_post.get(&id) {
             for (c_author, c_content, c_avatar) in post_comments {
@@ -387,6 +462,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
             0
         };
 
+        // komentaro forma tik prisijungusiem, sveciui nuoroda i login
         let comment_form_html = if session.is_some() {
             format!(
                 r#"<form action="/comment" method="POST" class="comment-form">
@@ -400,8 +476,11 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
             r#"<p class="comment-login-prompt"><a href="/login">Login</a> to comment</p>"#.to_string()
         };
 
+        // edit/delete (jei tavo post)
         let owner_actions_html = render_owner_actions(id, &author, session);
 
+        // post thing
+        //autorius, tagas, turinys, balsai, komentarai
         posts_html.push_str(&format!(
             r#"<section class="post-box">
                 <div class="post-user">
@@ -455,6 +534,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
     posts_html
 }
 
+// history puslapiui (be balsu ir komentaru)
 pub async fn render_user_posts(pool: &SqlitePool, session: &SessionUser) -> String {
     let posts: Vec<(i64, String, String, String, i64)> = sqlx::query_as(
         "SELECT posts.id, posts.username, posts.content, COALESCE(posts.tag, 'Misc'), COALESCE(users.avatar, 1)
@@ -474,6 +554,7 @@ pub async fn render_user_posts(pool: &SqlitePool, session: &SessionUser) -> Stri
         let safe_tag = escape_html(&tag);
         let owner_actions_html = render_owner_actions(id, &author, Some(session));
 
+        // supaprastintas postas, tik autorius, tagas ir turinys
         posts_html.push_str(&format!(
             r#"<section class="post-box">
                 <div class="post-user">
@@ -492,6 +573,7 @@ pub async fn render_user_posts(pool: &SqlitePool, session: &SessionUser) -> Stri
         ));
     }
 
+    // jei nieko nera, rodom zinute
     if posts_html.is_empty() {
         posts_html = "<p class=\"empty-state\">You haven't posted anything.</p>".to_string();
     }

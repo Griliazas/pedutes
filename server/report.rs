@@ -1,5 +1,8 @@
+// report failas, leaderboard ir platformos statistika
 use sqlx::SqlitePool;
 
+// Pakeicia pavojingus simbolius!
+// XSS apsauga bam bamnimnim
 fn escape_html(input: &str) -> String {
     input
         .replace('&', "&amp;")
@@ -11,8 +14,12 @@ fn escape_html(input: &str) -> String {
         .replace('}', "&#125;")
 }
 
-// Aura formula: (Write-ups * 10) + (Recommendations * 5) + net votes received
+// Auros formule
+// (Write-ups * 10) + (Recommendations * 5) + net votes received
+//its called aura bruh
 pub async fn render_leaderboard(pool: &SqlitePool) -> String {
+    // COALESCE kad zmogus be balsu gautu 0, o ne NULL
+    // lygiosios sprendziamos pagal varda
     let leaders: Vec<(String, i64)> = sqlx::query_as(
         "SELECT
             u.username,
@@ -40,10 +47,12 @@ pub async fn render_leaderboard(pool: &SqlitePool) -> String {
     .await
     .unwrap_or_default();
 
+    // jei vartotoju nera rodom grazia zinute
     if leaders.is_empty() {
         return "<li><span>No users yet</span><span>0 aura</span></li>".to_string();
     }
 
+    // viena eilute kiekvienam, vieta + vardas + aura
     let mut html = String::new();
     for (idx, (username, aura)) in leaders.iter().enumerate() {
         html.push_str(&format!(
@@ -56,7 +65,9 @@ pub async fn render_leaderboard(pool: &SqlitePool) -> String {
     html
 }
 
+// visas /report puslapio turinys, skaiciai lentelems ir kortelems
 pub async fn render_report_content(pool: &SqlitePool) -> String {
+    // bendri skaiciai virsuje, jei uzklausa failina tai 0
     let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(pool)
         .await
@@ -72,6 +83,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
         .await
         .unwrap_or(0);
 
+    // komentarai ir is postu, ir is writeupu
     let total_comments: i64 = sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM comments) + (SELECT COUNT(*) FROM writeup_comments)",
     )
@@ -79,6 +91,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
     .await
     .unwrap_or(0);
 
+    // balsai irgi is abieju
     let total_votes: i64 = sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM votes) + (SELECT COUNT(*) FROM writeup_votes)",
     )
@@ -86,6 +99,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
     .await
     .unwrap_or(0);
 
+    // vidutinis writeupo balas kiekvienam suskaiciuojam balsu suma ir imam vidurki
     let avg_writeup_score: f64 = sqlx::query_scalar(
         "SELECT COALESCE(AVG(score), 0.0) FROM (
             SELECT COALESCE((SELECT SUM(vote) FROM writeup_votes wv WHERE wv.writeup_id = w.id), 0) AS score
@@ -96,26 +110,32 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
     .await
     .unwrap_or(0.0);
 
+    // kada sugeneruota laika paima db (UTC)
     let generated_at: String = sqlx::query_scalar("SELECT datetime('now')")
         .fetch_one(pool)
         .await
         .unwrap_or_else(|_| "unknown".to_string());
 
+    // kategoriju lentele, per kiekviena taga eina ir skaiciuoja kaip mazvydo knyga ememe ir skaiteme
+    // 3 uzklausos kiekvienam, svetaine maza bet augs!
     let tags = ["General", "Web", "Crypto", "Rev", "Pwn", "Forensics", "OSINT", "Misc"];
     let mut category_rows = String::new();
     for tag in tags {
+        // kiek rekomendaciju siame tage
         let rec_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM posts WHERE tag = ?")
             .bind(tag)
             .fetch_one(pool)
             .await
             .unwrap_or(0);
 
+        // kiek writeupu siame tage
         let wu_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM writeups WHERE tag = ?")
             .bind(tag)
             .fetch_one(pool)
             .await
             .unwrap_or(0);
 
+        // grynieji balsai siame tage (postai + writeupai), tag bindinamas du kartus
         let net_votes: i64 = sqlx::query_scalar(
             "SELECT
                 COALESCE((SELECT SUM(v.vote) FROM votes v JOIN posts p ON v.post_id = p.id WHERE p.tag = ?), 0)
@@ -127,6 +147,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
         .await
         .unwrap_or(0);
 
+        // viena lenteles eilute, tag'as is musu saraso tai escape nereikia
         category_rows.push_str(&format!(
             "<tr>
                 <td>{}</td>
@@ -138,6 +159,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
         ));
     }
 
+    // top 15 zmoniu su stipria smelly aura
     let contributors: Vec<(String, String, i64, i64, i64, i64)> = sqlx::query_as(
         "SELECT
             u.username,
@@ -162,6 +184,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
     .await
     .unwrap_or_default();
 
+    // contributoriu eilutes, vardas ir role apsaugoti nuo XSS
     let mut contributor_rows = String::new();
     for (idx, (uname, role, recs, wus, votes, aura)) in contributors.iter().enumerate() {
         contributor_rows.push_str(&format!(
@@ -184,10 +207,12 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
         ));
     }
 
+    // jei nieko nera, rodom zinute
     if contributor_rows.is_empty() {
         contributor_rows = "<tr><td colspan=\"7\">No registered users yet.</td></tr>".to_string();
     }
 
+    // surenkam visa ataskaita
     format!(
         r#"<div class="report-header">
             <div>

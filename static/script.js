@@ -167,6 +167,10 @@ const FLASH_MESSAGES = {
         username_updated: "Username updated!",
         password_updated: "Password updated!",
         account_deleted: "Account deleted.",
+        timeout_set: "User timed out.",
+        timeout_cleared: "Timeout removed.",
+        user_banned: "User banned.",
+        user_unbanned: "User unbanned.",
     },
     error: {
         update_failed: "Could not update username. It may already be taken.",

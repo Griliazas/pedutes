@@ -22,6 +22,9 @@ mod ratelimit;
 #[path = "../server/security.rs"]
 mod security;
 
+#[path = "../server/admin.rs"]
+mod admin;
+
 //rs failu locations ^^^ ir deklaravimas
 
 use axum::{
@@ -36,14 +39,14 @@ use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 #[tokio::main]
 async fn main() {
 
-    // APP_DIR: projekto katalogas (kur yra static/ ir res/). Jei nenurodytas,
-    // naudojamas dabartinis katalogas, is kurio paleistas serveris.
+    // APP_DIR
+    // naudojamas dabartinis katalogas is kurio paleistas serveris
     if let Ok(dir) = std::env::var("APP_DIR") {
         std::env::set_current_dir(&dir)
             .unwrap_or_else(|e| panic!("Failed to switch to APP_DIR '{dir}': {e}"));
     }
 
-    // aiski klaida vietoj tuscio "Page not found", jei paleista ne is to katalogo
+    // jei paleista ne is to katalogo
     for required in ["static", "res"] {
         if !std::path::Path::new(required).is_dir() {
             let cwd = std::env::current_dir()
@@ -57,7 +60,6 @@ async fn main() {
     }
 
     //cia jungiam duombaze
-    // DATABASE_PATH: kur laikyti duombaze (default forum.db). Docker: pvz. /data/forum.db
 
     let db_path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "forum.db".to_string());
 
@@ -154,6 +156,41 @@ async fn main() {
         .expect("Failed to add role column");
     }
 
+    // moderavimas: banned (0/1) ir timeout_until (UTC laikas "YYYY-MM-DD HH:MM:SS", NULL = nera timeout)
+    let banned_column_exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('users')
+         WHERE name = 'banned'"
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("Failed to check banned column");
+
+    if banned_column_exists == 0 {
+        sqlx::query(
+            "ALTER TABLE users
+             ADD COLUMN banned INTEGER NOT NULL DEFAULT 0
+             CHECK (banned IN (0, 1))"
+        )
+        .execute(&pool)
+        .await
+        .expect("Failed to add banned column");
+    }
+
+    let timeout_column_exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('users')
+         WHERE name = 'timeout_until'"
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("Failed to check timeout_until column");
+
+    if timeout_column_exists == 0 {
+        sqlx::query("ALTER TABLE users ADD COLUMN timeout_until TEXT")
+            .execute(&pool)
+            .await
+            .expect("Failed to add timeout_until column");
+    }
+
         //posts table
 
     sqlx::query(
@@ -245,9 +282,8 @@ async fn main() {
     .await
     .expect("Failed to create votes table");
 
-    // ADMIN_USERNAMES: kableliu atskirtas sarasas jau uzsiregistravusiu vartotoju,
-    // kuriems suteikiama admin role kiekvieno paleidimo metu (pvz. ADMIN_USERNAMES=jonas,ona).
-    // Jei vartotojas dar neuzsiregistraves, jis praleidziamas su perspejimu.
+    // ADMIN_USERNAMES
+    // $env:ADMIN_USERNAMES="griliazas"; cargo run arba pro db
     if let Ok(list) = std::env::var("ADMIN_USERNAMES") {
         for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
             let result = sqlx::query("UPDATE users SET role = 'admin' WHERE username = ?")
@@ -296,6 +332,11 @@ let app = Router::new()
     .route("/settings/username", post(user::update_username))
     .route("/settings/password", post(user::update_password))
     .route("/settings/delete", post(user::delete_account))
+    .route("/admin", get(pages::admin_page))
+    .route("/admin/timeout", post(admin::timeout_user))
+    .route("/admin/timeout/clear", post(admin::clear_timeout))
+    .route("/admin/ban", post(admin::ban_user))
+    .route("/admin/unban", post(admin::unban_user))
     .nest_service("/static", ServeDir::new("static"))
     .nest_service("/res", ServeDir::new("res"))
     .with_state(pool)

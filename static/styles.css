@@ -1574,3 +1574,39 @@ main.card:has(form[action="/settings/username"]) .delete-confirm-box {
 .writeup-footer-spaced {
     margin-top: 20px;
 }
+
+/* admin panel */
+.admin-table-wrap {
+    overflow-x: auto;
+}
+
+.admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.admin-timeout-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.admin-timeout-form select {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-primary);
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-family: inherit;
+}
+
+.status-banned {
+    color: var(--red-notif);
+    font-weight: bold;
+}
+
+.status-timeout {
+    color: var(--text-accent);
+}
