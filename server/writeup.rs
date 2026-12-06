@@ -1,4 +1,4 @@
-use crate::user::SessionUser;
+use crate::user::{char_len, SessionUser};
 use axum::{
     extract::{Form, Path, State},
     http::StatusCode,
@@ -102,7 +102,7 @@ pub async fn create_writeup(
         return (StatusCode::BAD_REQUEST, "Please fill in all fields.").into_response();
     }
 
-    if title.len() > 150 || description.len() > 400 || content.len() > 20000 {
+    if char_len(title) > 150 || char_len(description) > 400 || char_len(content) > 20000 {
         return (
             StatusCode::BAD_REQUEST,
             "Write-up field exceeds maximum allowed length.",
@@ -165,7 +165,7 @@ pub async fn update_writeup(
         return (StatusCode::BAD_REQUEST, "Please fill in all fields.").into_response();
     }
 
-    if title.len() > 150 || description.len() > 400 || content.len() > 20000 {
+    if char_len(title) > 150 || char_len(description) > 400 || char_len(content) > 20000 {
         return (
             StatusCode::BAD_REQUEST,
             "Write-up field exceeds maximum allowed length.",
@@ -607,7 +607,7 @@ pub async fn create_writeup_comment(
     }
 
     let trimmed = form.content.trim();
-    if trimmed.is_empty() || trimmed.len() > 500 {
+    if trimmed.is_empty() || char_len(trimmed) > 500 {
         return (
             StatusCode::BAD_REQUEST,
             "Comment must be between 1 and 500 characters.",

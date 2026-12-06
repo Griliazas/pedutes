@@ -65,6 +65,10 @@ pub fn valid_csrf(expected: &str, submitted: Option<&str>) -> bool {
     submitted == Some(expected)
 }
 
+pub fn char_len(s: &str) -> usize {
+    s.replace("\r\n", "\n").chars().count()
+}
+
 #[derive(Deserialize)]
 pub struct LogoutForm {
     csrf_token: Option<String>,
@@ -105,9 +109,9 @@ pub async fn register_user(
 ) -> axum::response::Response {
     let username = form.username.trim();
     if username.is_empty()
-        || username.len() > 32
-        || form.password.len() < 8
-        || form.password.len() > 128
+        || char_len(username) > 32
+        || char_len(&form.password) < 8
+        || char_len(&form.password) > 128
     {
         return (
             StatusCode::BAD_REQUEST,
@@ -308,14 +312,14 @@ pub async fn update_username(
     }
 
     let new_username = form.new_username.trim();
-    if new_username.is_empty() || new_username.len() > 32 {
+    if new_username.is_empty() || char_len(new_username) > 32 {
         return (StatusCode::BAD_REQUEST, "Invalid username.").into_response();
     }
 
     match rename_user(&pool, &session.username, new_username).await {
-    Ok(()) => Redirect::to("/settings?success=username_updated").into_response(),
-    Err(_) => Redirect::to("/settings?error=update_failed").into_response(),
-}
+        Ok(()) => Redirect::to("/settings?success=username_updated").into_response(),
+        Err(_) => Redirect::to("/settings?error=update_failed").into_response(),
+    }
 }
 
 // 2. Slaptažodžio keitimas
@@ -332,7 +336,7 @@ pub async fn update_password(
         return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
     }
 
-    if form.new_password.len() < 8 || form.new_password.len() > 128 {
+    if char_len(&form.new_password) < 8 || char_len(&form.new_password) > 128 {
         return (StatusCode::BAD_REQUEST, "Password must be at least 8 characters long.").into_response();
     }
 
@@ -414,6 +418,13 @@ pub async fn delete_account(
         }
         Err(_) => Redirect::to("/settings?error=delete_failed").into_response(),
     }
+}
+
+fn cookie_secure() -> bool {
+    !matches!(
+        std::env::var("COOKIE_SECURE").as_deref(),
+        Ok("false") | Ok("0")
+    )
 }
 
 async fn rename_user(pool: &SqlitePool, old: &str, new: &str) -> Result<(), sqlx::Error> {

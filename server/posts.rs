@@ -1,4 +1,4 @@
-use crate::user::SessionUser;
+use crate::user::{char_len, SessionUser};
 use axum::{
     extract::{Form, Path, State},
     http::StatusCode,
@@ -80,7 +80,7 @@ pub async fn create_post(
     }
 
     let trimmed = form.content.trim();
-    if trimmed.is_empty() || trimmed.len() > 1000 {
+    if trimmed.is_empty() || char_len(trimmed) > 1000 {
         return (
             StatusCode::BAD_REQUEST,
             "Post content must be between 1 and 1000 characters.",
@@ -129,7 +129,7 @@ pub async fn update_post(
     }
 
     let trimmed = form.content.trim();
-    if trimmed.is_empty() || trimmed.len() > 1000 {
+    if trimmed.is_empty() || char_len(trimmed) > 1000 {
         return (
             StatusCode::BAD_REQUEST,
             "Post content must be between 1 and 1000 characters.",
@@ -266,7 +266,7 @@ pub async fn create_comment(
     }
 
     let trimmed = form.content.trim();
-    if trimmed.is_empty() || trimmed.len() > 500 {
+    if trimmed.is_empty() || char_len(trimmed) > 500 {
         return (
             StatusCode::BAD_REQUEST,
             "Comment must be between 1 and 500 characters.",

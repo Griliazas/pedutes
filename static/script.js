@@ -67,9 +67,15 @@ if (formLog) {
 //Cia tsg notifikacija
 //amelija ar cia tu??
 function showNotification(message, type) {
-    const notification = document.getElementById("notification");
+    let notification = document.getElementById("notification");
 
-    if (!notification) return;
+    if (!notification) {
+        notification = document.createElement("div");
+        notification.id = "notification";
+        notification.setAttribute("role", "status");
+        notification.setAttribute("aria-live", "polite");
+        document.body.appendChild(notification);
+    }
 
     notification.textContent = message;
     notification.className = `notification ${type} show`;
@@ -155,3 +161,71 @@ if (filterButtons.length > 0) {
         });
     });
 }
+
+const FLASH_MESSAGES = {
+    success: {
+        username_updated: "Username updated!",
+        password_updated: "Password updated!",
+        account_deleted: "Account deleted.",
+    },
+    error: {
+        update_failed: "Could not update username. It may already be taken.",
+        invalid_current_password: "Current password is incorrect.",
+        password_failed: "Could not update password.",
+        delete_failed: "Could not delete account.",
+    },
+};
+
+(function showFlashFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+
+    for (const type of ["success", "error"]) {
+        const code = params.get(type);
+        if (code && Object.prototype.hasOwnProperty.call(FLASH_MESSAGES[type], code)) {
+            showNotification(FLASH_MESSAGES[type][code], type);
+
+            
+            params.delete(type);
+            const query = params.toString();
+            history.replaceState(null, "", window.location.pathname + (query ? "?" + query : ""));
+            return;
+        }
+    }
+})();
+
+document.querySelectorAll('form[method="POST" i]').forEach(form => {
+    if (form.id === "login-form" || form.id === "register-form") return;
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const submitter = e.submitter;
+        const body = new URLSearchParams(new FormData(form, submitter));
+        if (submitter) submitter.disabled = true;
+
+        try {
+            const response = await fetch(form.action, {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body
+            });
+
+            if (!response.ok) {
+                const message = await response.text();
+                showNotification(message || `Something went wrong (${response.status}).`, "error");
+                return;
+            }
+
+            if (response.redirected) {
+                window.location.href = response.url;
+            } else {
+                showNotification(await response.text(), "success");
+            }
+        } catch (error) {
+            showNotification("Could not reach the server.", "error");
+            console.error(error);
+        } finally {
+            if (submitter) submitter.disabled = false;
+        }
+    });
+});

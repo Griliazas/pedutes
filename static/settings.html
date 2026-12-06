@@ -59,7 +59,7 @@
                     <input type="hidden" name="csrf_token" value="{{CSRF_TOKEN}}">
                     <div class="search-field">
                         <label for="new_username">New Username</label>
-                        <input type="text" id="new_username" name="new_username" class="writeup-input" placeholder="Enter new username" required>
+                        <input type="text" id="new_username" name="new_username" class="writeup-input" placeholder="Enter new username" maxlength="32" required>
                     </div>
                     <button type="submit" class="btn">Update Username</button>
                 </form>
@@ -75,8 +75,7 @@
                     </div>
                     <div class="search-field">
                         <label for="new_password">New Password</label>
-                        <input type="password" id="new_password" name="new_password" class="writeup-input" placeholder="Enter new password" required>
-                    </div>
+                        <input type="password" id="new_password" name="new_password" class="writeup-input" placeholder="Enter new password" minlength="8" maxlength="128" required>
                     <button type="submit" class="btn">Update Password</button>
                 </form>
             </section>
