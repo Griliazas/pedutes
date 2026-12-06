@@ -1056,7 +1056,7 @@ body.login-page {
     flex-wrap: wrap;
     gap: 2px;
     width: max-content;
-    max-width: 244px;
+    max-width: 366px;
     padding: 2px;
     border: 1px solid var(--border-secondary);
     border-radius: 4px;

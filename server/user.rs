@@ -312,26 +312,10 @@ pub async fn update_username(
         return (StatusCode::BAD_REQUEST, "Invalid username.").into_response();
     }
 
-    // Atnaujiname slapyvardį duomenų bazėje pagal dabartinį vartotojo vardą sesijoje
-    let result = sqlx::query("UPDATE users SET username = ? WHERE username = ?")
-        .bind(new_username)
-        .bind(&session.username)
-        .execute(&pool)
-        .await;
-
-    match result {
-        Ok(_) => {
-            // Po sėkmingo slapyvardžio pakeitimo pašaliname seną sesiją, kad vartotojas prisijungtų iš naujo su nauju vardu
-            if let Some(cookie) = jar.get("session_id") {
-                let _ = sqlx::query("DELETE FROM sessions WHERE id = ?")
-                    .bind(cookie.value())
-                    .execute(&pool)
-                    .await;
-            }
-            Redirect::to("/login?success=username_updated").into_response()
-        }
-        Err(_) => Redirect::to("/settings?error=update_failed").into_response(),
-    }
+    match rename_user(&pool, &session.username, new_username).await {
+    Ok(()) => Redirect::to("/settings?success=username_updated").into_response(),
+    Err(_) => Redirect::to("/settings?error=update_failed").into_response(),
+}
 }
 
 // 2. Slaptažodžio keitimas
@@ -430,4 +414,39 @@ pub async fn delete_account(
         }
         Err(_) => Redirect::to("/settings?error=delete_failed").into_response(),
     }
+}
+
+async fn rename_user(pool: &SqlitePool, old: &str, new: &str) -> Result<(), sqlx::Error> {
+    const CHILD_UPDATES: [&str; 7] = [
+        "UPDATE sessions         SET username = ? WHERE username = ?",
+        "UPDATE posts            SET username = ? WHERE username = ?",
+        "UPDATE comments         SET username = ? WHERE username = ?",
+        "UPDATE votes            SET username = ? WHERE username = ?",
+        "UPDATE writeups         SET username = ? WHERE username = ?",
+        "UPDATE writeup_votes    SET username = ? WHERE username = ?",
+        "UPDATE writeup_comments SET username = ? WHERE username = ?",
+    ];
+
+    let mut tx = pool.begin().await?;
+
+    // FK patikra atidedama iki COMMIT; po commit'o pragma išsijungia pati
+    sqlx::query("PRAGMA defer_foreign_keys = ON")
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("UPDATE users SET username = ? WHERE username = ?")
+        .bind(new)
+        .bind(old)
+        .execute(&mut *tx)
+        .await?;
+
+    for sql in CHILD_UPDATES {
+        sqlx::query(sql)
+            .bind(new)
+            .bind(old)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    tx.commit().await
 }
