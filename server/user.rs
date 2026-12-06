@@ -1,7 +1,7 @@
 use axum::{
     extract::{Form, State},
     http::StatusCode,
-    response::{IntoResponse, Redirect, Html},
+    response::{IntoResponse, Redirect},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;

@@ -67,6 +67,10 @@ input:-webkit-autofill:active {
     transition: background-color 5000s ease-in-out 0s;
 }
 
+header h2 {
+    color: var(--text-primary);
+}
+
 main {
     flex: 1;
     min-width: 0;
@@ -335,7 +339,7 @@ footer{
     justify-content: center;
     align-items: stretch;
     text-align: left;
-    margin-bottom: 50px;
+    margin-bottom: 100px;
     font-size: 1.1rem;
 }
 
@@ -694,6 +698,10 @@ body.login-page {
     width: 400px;
     height: 150px;
     resize: none;
+}
+
+.writeup-title{
+    color: var(--text-primary);
 }
 
 .post-form {
@@ -1397,6 +1405,50 @@ summary:focus-visible {
     gap: 4px;
 }
 
+
+main.card:has(form[action="/settings/username"]),
+main.card:has(form[action="/settings/username"]) .writeup-editor-form,
+main.card:has(form[action="/settings/username"]) .search-field,
+main.card:has(form[action="/settings/username"]) .delete-confirm-box {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+main.card:has(form[action="/settings/username"]) {
+    gap: 10px;
+}
+
+main.card:has(form[action="/settings/username"]) .sidebar-box {
+    margin-bottom: 0;
+    padding: 12px 15px;
+}
+
+main.card:has(form[action="/settings/username"]) .search-field {
+    flex: none;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+/* Mygtukai nepertempti ir iš naujos eilutės */
+main.card:has(form[action="/settings/username"]) .btn {
+    display: inline-block;
+    width: fit-content;
+    margin-top: 4px;
+}
+
+main.card:has(form[action="/settings/username"]) .delete-confirm summary {
+    display: inline-block;
+    width: fit-content;
+}
+
+main.card:has(form[action="/settings/username"]) .delete-confirm-box {
+    position: static;
+    margin-top: 8px;
+    gap: 8px;
+    align-items: flex-start;
+}
+
 /* Tablet & Mobile layout */
 @media (max-width: 1024px) {
     body {
@@ -1472,7 +1524,7 @@ summary:focus-visible {
         margin-bottom: 0;
     }
 }
-    
+
 
 @media (max-width: 600px) {
     .post-form,
