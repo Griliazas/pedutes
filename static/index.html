@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="lt">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CTFai · Home</title>
+    <title>CTFai · Rules</title>
     <link href="https://cdn.boxicons.com/3.0.8/fonts/filled/boxicons-filled.min.css" rel="stylesheet">
     <link rel="icon" type="image/x-icon" href="/res/icon.png">
     <link rel="stylesheet" href="/static/styles.css">
@@ -22,7 +22,7 @@
         </nav>
 
         <nav class="top-nav" aria-label="Page navigation">
-            <a href="/" aria-current="page">Home</a>
+            <a href="/">Home</a>
             <a href="/about">About</a>
             <a href="/changelog">Change log</a>
             <a href="/recs">Recommendations</a>
@@ -46,28 +46,40 @@
             <span><i class="bxf bx-user" aria-hidden="true"></i> GJ &amp; IJ · 2026</span>
             <span><i class="bxf bx-home-alt" aria-hidden="true"></i> Pramones gympliusas</span>
             <a href="mailto:contact@ctfai.lt"><i class="bxf bx-discussion" aria-hidden="true"></i> contact@ctfai.lt</a>
+            <a><i class="bxf bx-education"></i> VU ISKS </a>
         </footer>
     </aside>
 
     <main class="card">
-        <h1>Welcome to CTFai</h1>
-        <p>
-        	CTFai is a platform for sharing CTF challenge recommendations, writing detailed
-            walkthroughs, and discussing cybersecurity.
-        </p>
-        <div class="home-actions">
-            <a href="/recs" class="btn">Recommendations</a>
-            <a href="/writeups" class="btn">Write-ups</a>
-        </div>
+        
+        <h2>Welcome to CTFai!</i> </h2>
+
+        <p>This is a forum for all things CTF! </p> 
+        <p>To keep discussions, recommendations, and write-ups helpful and safe for all members, please follow these rules:</p>
+        
+        <h3>1. Mutual respect <i class="bxf bx-people-handshake" aria-hidden="true"></i></h3>
+        <p>Be friendly. No insults or bullying. Friendly banter is reasonable to an extent, use constructive criticism whenever possible.</p>
+
+        <h3>2. No Spoilers for competitions <i class="bxf bx-flag" aria-hidden="true"> </i></h3>
+        <p>If official CTF competitions are currently running, do not publish challenge solutions until the competition ends.</p>
+
+        <h3>3. Order and categories <i class="bxf bx-discussion" aria-hidden="true"> </i></h3>
+        <p>Create posts and write-ups only in their designated categories (Web, Crypto, Pwn, Rev, Forensics, OSINT, Misc, General) so other members can easily find relevant information!</p>
+
+        <h3>4. Security and ethical hacking <i class="bxf bx-bug" aria-hidden="true"> </i></h3>
+        <p>Share only educational material and safe recommendations. Sharing malicious code or probing the CTFai platform itself without notifying administration is prohibited.</p>
+
+        <h3>5. Clean and clear content <i class="bxf bx-horizontal-align-left" aria-hidden="true"> </i></h3>
+        <p>Write clearly and avoid spam. You can use both lithuanian and english in posts.</p>
+
+        <h3>6. Have fun cowboy! <i class="bxf bx-wink-smile" aria-hidden="true"> </i></h3>
     </main>
 
     <aside class="sidebar right-sidebar">
         <section class="sidebar-box popular-posts">
             <h3>Popular Posts</h3>
             <ul class="post-list">
-                <li><a href="/writeups">Latest CTF Write-ups</a></li>
-                <li><a href="/recs">Top Challenge Recommendations</a></li>
-                <li><a href="/changelog">Latest Platform Updates</a></li>
+                {{POPULAR_POSTS_SECTION}}
             </ul>
         </section>
 

@@ -70,12 +70,14 @@ async fn render_page(
     };
 
     let leaderboard_html = crate::report::render_leaderboard(pool).await;
+    let popular_posts_html = crate::leaderboard::render_popular_posts(pool).await;
 
     let rendered = html_content
         .replace("{{USER_SECTION}}", &user_html)
         .replace("{{AUTH_NAV}}", &auth_nav_html)
         .replace("{{CSRF_TOKEN}}", csrf_token)
-        .replace("{{LEADERBOARD_SECTION}}", &leaderboard_html);
+        .replace("{{LEADERBOARD_SECTION}}", &leaderboard_html)
+        .replace("{{POPULAR_POSTS_SECTION}}", &popular_posts_html);
 
     Html(rendered)
 }

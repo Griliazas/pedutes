@@ -13,6 +13,9 @@ mod writeup;
 #[path = "../server/report.rs"]
 mod report;
 
+#[path = "../server/leaderboard.rs"]
+mod leaderboard;
+
 //rs failu locations ^^^ ir deklaravimas
 
 use axum::{

@@ -32,7 +32,7 @@ pub async fn render_leaderboard(pool: &SqlitePool) -> String {
             ) AS aura
          FROM users u
          ORDER BY aura DESC, u.username ASC
-         LIMIT 5",
+         LIMIT 8",
     )
     .fetch_all(pool)
     .await

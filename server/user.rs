@@ -225,6 +225,7 @@ pub async fn login_user(
         cookie.set_path("/");
         cookie.set_http_only(true);
         cookie.set_same_site(SameSite::Lax);
+        cookie.set_secure(true);
 
         (jar.add(cookie), Redirect::to("/")).into_response()
     } else {
