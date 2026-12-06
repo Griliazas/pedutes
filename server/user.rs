@@ -1,7 +1,7 @@
 use axum::{
     extract::{Form, State},
     http::StatusCode,
-    response::{IntoResponse, Redirect},
+    response::{IntoResponse, Redirect, Html},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
@@ -272,5 +272,162 @@ pub async fn change_avatar(
         }
         Ok(_) => (StatusCode::UNAUTHORIZED, "User not found.").into_response(),
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Database error.").into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct UpdateUsernameForm {
+    new_username: String,
+    csrf_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdatePasswordForm {
+    current_password: String,
+    new_password: String,
+    csrf_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct DeleteAccountForm {
+    csrf_token: Option<String>,
+}
+
+// 1. Slapyvardžio keitimas
+pub async fn update_username(
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+    Form(form): Form<UpdateUsernameForm>,
+) -> axum::response::Response {
+    let Some(session) = current_session(&jar, &pool).await else {
+        return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
+    };
+
+    if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
+        return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
+    }
+
+    let new_username = form.new_username.trim();
+    if new_username.is_empty() || new_username.len() > 32 {
+        return (StatusCode::BAD_REQUEST, "Invalid username.").into_response();
+    }
+
+    // Atnaujiname slapyvardį duomenų bazėje pagal dabartinį vartotojo vardą sesijoje
+    let result = sqlx::query("UPDATE users SET username = ? WHERE username = ?")
+        .bind(new_username)
+        .bind(&session.username)
+        .execute(&pool)
+        .await;
+
+    match result {
+        Ok(_) => {
+            // Po sėkmingo slapyvardžio pakeitimo pašaliname seną sesiją, kad vartotojas prisijungtų iš naujo su nauju vardu
+            if let Some(cookie) = jar.get("session_id") {
+                let _ = sqlx::query("DELETE FROM sessions WHERE id = ?")
+                    .bind(cookie.value())
+                    .execute(&pool)
+                    .await;
+            }
+            Redirect::to("/login?success=username_updated").into_response()
+        }
+        Err(_) => Redirect::to("/settings?error=update_failed").into_response(),
+    }
+}
+
+// 2. Slaptažodžio keitimas
+pub async fn update_password(
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+    Form(form): Form<UpdatePasswordForm>,
+) -> axum::response::Response {
+    let Some(session) = current_session(&jar, &pool).await else {
+        return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
+    };
+
+    if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
+        return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
+    }
+
+    if form.new_password.len() < 8 || form.new_password.len() > 128 {
+        return (StatusCode::BAD_REQUEST, "Password must be at least 8 characters long.").into_response();
+    }
+
+    // Paimame dabartinį slaptažodžio hash'ą iš duomenų bazės, kad patikrintume seną slaptažodį
+    let stored_hash: Option<(String,)> = sqlx::query_as(
+        "SELECT password_hash FROM users WHERE username = ?"
+    )
+    .bind(&session.username)
+    .fetch_optional(&pool)
+    .await
+    .unwrap_or(None);
+
+    let Some((hash,)) = stored_hash else {
+        return (StatusCode::UNAUTHORIZED, "User not found.").into_response();
+    };
+
+    let parsed_hash = match PasswordHash::new(&hash) {
+        Ok(h) => h,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Password error.").into_response(),
+    };
+
+    // Patikriname ar teisingai įvestas esamas slaptažodis
+    let password_correct = Argon2::default()
+        .verify_password(form.current_password.as_bytes(), &parsed_hash)
+        .is_ok();
+
+    if !password_correct {
+        return Redirect::to("/settings?error=invalid_current_password").into_response();
+    }
+
+    // Sugeneruojame naują hash'ą naujam slaptažodžiui
+    let salt = SaltString::generate(&mut OsRng);
+    let new_password_hash = match Argon2::default()
+        .hash_password(form.new_password.as_bytes(), &salt)
+    {
+        Ok(h) => h.to_string(),
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Could not hash password.").into_response(),
+    };
+
+    // Atnaujiname duomenų bazėje
+    let result = sqlx::query("UPDATE users SET password_hash = ? WHERE username = ?")
+        .bind(&new_password_hash)
+        .bind(&session.username)
+        .execute(&pool)
+        .await;
+
+    match result {
+        Ok(_) => Redirect::to("/settings?success=password_updated").into_response(),
+        Err(_) => Redirect::to("/settings?error=password_failed").into_response(),
+    }
+}
+
+// 3. Paskyros ištrynimas
+pub async fn delete_account(
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+    Form(form): Form<DeleteAccountForm>,
+) -> axum::response::Response {
+    let Some(session) = current_session(&jar, &pool).await else {
+        return (StatusCode::UNAUTHORIZED, "You must be logged in.").into_response();
+    };
+
+    if !valid_csrf(&session.csrf_token, form.csrf_token.as_deref()) {
+        return (StatusCode::FORBIDDEN, "Invalid CSRF token.").into_response();
+    }
+
+    // Ištriname vartotoją (CASCADE ištrins sesijas, postus, writeup'us ir t.t.)
+    let result = sqlx::query("DELETE FROM users WHERE username = ?")
+        .bind(&session.username)
+        .execute(&pool)
+        .await;
+
+    match result {
+        Ok(_) => {
+            // Sunaikiname sesijos slapuką
+            let mut cookie = Cookie::from("session_id");
+            cookie.set_path("/");
+            (jar.remove(cookie), Redirect::to("/login?success=account_deleted")).into_response()
+        }
+        Err(_) => Redirect::to("/settings?error=delete_failed").into_response(),
     }
 }

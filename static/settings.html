@@ -1,0 +1,120 @@
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>CTFai · Settings</title>
+        <link href="https://cdn.boxicons.com/3.0.8/fonts/filled/boxicons-filled.min.css" rel="stylesheet">
+        <link rel="icon" type="image/x-icon" href="/res/icon.png">
+        <link rel="stylesheet" href="/static/styles.css">
+        <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    </head>
+    <body>
+        <header>
+            <nav class="profile-nav" aria-label="Profile">
+                {{USER_SECTION}}
+            </nav>
+
+            <h2><i class="bxf bx-dino" aria-hidden="true"></i>CTFai · Settings</h2>
+
+            <nav class="user-nav" aria-label="User navigation">
+                {{AUTH_NAV}}
+            </nav>
+
+            <nav class="top-nav" aria-label="Page navigation">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/changelog">Change log</a>
+                <a href="/recs">Recommendations</a>
+                <a href="/writeups">Write-ups</a>
+                <a href="/report">Report</a>
+            </nav>
+        </header>
+
+        <aside class="sidebar left-sidebar">
+            <section class="sidebar-box cat-corner">
+                <ul>
+                    <h3>Cats of the week</h3>
+                    <img src="/res/meimei.jpg" alt="meimei">
+                    <li>Mei Mei</li>
+                    <br>
+                    <img src="/res/zuvyte.jpg" alt="zuvyte">
+                    <li>Zuvyte</li>
+                </ul>
+            </section>
+
+            <footer>
+                <span><i class="bxf bx-user" aria-hidden="true"></i> GJ &amp; IJ · 2026</span>
+                <span><i class="bxf bx-home-alt" aria-hidden="true"></i> Pramones gympliusas</span>
+                <a href="mailto:contact@ctfai.lt"><i class="bxf bx-discussion" aria-hidden="true"></i> contact@ctfai.lt</a>
+                <a><i class="bxf bx-education"></i> VU ISKS </a>
+            </footer>
+        </aside>
+
+        <main class="card">
+
+            <section class="sidebar-box">
+                <h3>Change Username <i class="bxf bx-user" aria-hidden="true"></i></h3>
+                <form action="/settings/username" method="POST" class="writeup-editor-form">
+                    <input type="hidden" name="csrf_token" value="{{CSRF_TOKEN}}">
+                    <div class="search-field">
+                        <label for="new_username">New Username</label>
+                        <input type="text" id="new_username" name="new_username" class="writeup-input" placeholder="Enter new username" required>
+                    </div>
+                    <button type="submit" class="btn">Update Username</button>
+                </form>
+            </section>
+
+            <section class="sidebar-box">
+                <h3>Change Password <i class="bxf bx-lock" aria-hidden="true"></i></h3>
+                <form action="/settings/password" method="POST" class="writeup-editor-form">
+                    <input type="hidden" name="csrf_token" value="{{CSRF_TOKEN}}">
+                    <div class="search-field">
+                        <label for="current_password">Current Password</label>
+                        <input type="password" id="current_password" name="current_password" class="writeup-input" placeholder="Enter current password" required>
+                    </div>
+                    <div class="search-field">
+                        <label for="new_password">New Password</label>
+                        <input type="password" id="new_password" name="new_password" class="writeup-input" placeholder="Enter new password" required>
+                    </div>
+                    <button type="submit" class="btn">Update Password</button>
+                </form>
+            </section>
+
+            <!-- Delete Account Section -->
+            <section class="sidebar-box">
+                <h3>Account deletion <i class="bxf bx-error" aria-hidden="true"></i></h3>
+                <p>Once you delete your account, there is no going back :C</p>
+                
+                <details class="delete-confirm">
+                    <summary class="btn btn-danger">Delete Account</summary>
+                    <div class="delete-confirm-box">
+                        <span>Are you sure?</span>
+                        <form action="/settings/delete" method="POST" class="inline-form">
+                            <input type="hidden" name="csrf_token" value="{{CSRF_TOKEN}}">
+                            <button type="submit" class="btn btn-danger">Yes, Delete</button>
+                        </form>
+                    </div>
+                </details>
+            </section>
+        </main>
+
+        <aside class="sidebar right-sidebar">
+            <section class="sidebar-box popular-posts">
+                <h3>Popular Posts</h3>
+                <ul class="post-list">
+                    {{POPULAR_POSTS_SECTION}}
+                </ul>
+            </section>
+
+            <section class="sidebar-box leaderboard">
+                <h3><i class="bxf bx-people-diversity" aria-hidden="true"></i>Leaderboard</h3>
+                <ol class="leaderboard-list">
+                    {{LEADERBOARD_SECTION}}
+                </ol>
+            </section>
+        </aside>
+
+        <script src="/static/script.js"></script>
+    </body>
+    </html>

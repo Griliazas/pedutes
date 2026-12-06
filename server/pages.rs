@@ -51,6 +51,7 @@ async fn render_page(
 
         let nav = format!(
             r#"<a href="/history">History</a>
+               <a href="/settings">Settings</a>
                <form action="/logout" method="POST" class="logout-form">
                    <input type="hidden" name="csrf_token" value="{}">
                    <button type="submit" class="nav-btn">Log out</button>
@@ -95,6 +96,15 @@ pub async fn about_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<
 pub async fn changelog_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
     let session = crate::user::current_session(&jar, &pool).await;
     render_page("static/changelog.html", session.as_ref(), &pool).await
+}   
+
+pub async fn settings_page(jar: CookieJar, State(pool): State<SqlitePool>) -> axum::response::Response {
+    let Some(session) = crate::user::current_session(&jar, &pool).await else {
+        return Redirect::to("/login").into_response();
+    };
+    render_page("static/settings.html", Some(&session), &pool)
+        .await
+        .into_response()
 }
 
 pub async fn report_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
