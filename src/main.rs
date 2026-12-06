@@ -29,10 +29,33 @@ use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 #[tokio::main]
 async fn main() {
 
+    // APP_DIR: projekto katalogas (kur yra static/ ir res/). Jei nenurodytas,
+    // naudojamas dabartinis katalogas, is kurio paleistas serveris.
+    if let Ok(dir) = std::env::var("APP_DIR") {
+        std::env::set_current_dir(&dir)
+            .unwrap_or_else(|e| panic!("Failed to switch to APP_DIR '{dir}': {e}"));
+    }
+
+    // aiski klaida vietoj tuscio "Page not found", jei paleista ne is to katalogo
+    for required in ["static", "res"] {
+        if !std::path::Path::new(required).is_dir() {
+            let cwd = std::env::current_dir()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "?".to_string());
+            panic!(
+                "Directory '{required}' not found in '{cwd}'. \
+                 Run the server from the project directory or set APP_DIR."
+            );
+        }
+    }
+
     //cia jungiam duombaze
+    // DATABASE_PATH: kur laikyti duombaze (default forum.db). Docker: pvz. /data/forum.db
+
+    let db_path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "forum.db".to_string());
 
     let options = SqliteConnectOptions::new()
-        .filename("forum.db")
+        .filename(&db_path)
         .create_if_missing(true)
         .foreign_keys(true);
 
@@ -250,12 +273,18 @@ let app = Router::new()
     .nest_service("/res", ServeDir::new("res"))
     .with_state(pool);
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
+    // adresas ir portas is env: HOST (default 127.0.0.1) ir PORT (default 3000)
+    // docker/PaaS: HOST=0.0.0.0
+    let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
+    let addr = format!("{host}:{port}");
+
+    let listener = tokio::net::TcpListener::bind(&addr)
         .await
-        .unwrap();
-    
-    println!("http://127.0.0.1:3000");
-    
+        .unwrap_or_else(|e| panic!("Failed to bind {addr}: {e}"));
+
+    println!("http://{addr}");
+
     axum::serve(listener, app)
         .await
         .unwrap();
