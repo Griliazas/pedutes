@@ -46,7 +46,7 @@ async fn render_page(
         .unwrap_or_else(|_| "<h1>Page not found</h1>".to_string());
 
     // prisijunges vartotojas arba sveciuas
-    let (user_html, auth_nav_html, csrf_token) = if let Some(s) = session {
+    let (user_html, auth_nav_html, csrf_token, report_link) = if let Some(s) = session {
         // vardas apsaugomas nuo XSS
         let safe_name = escape_html(&s.username);
 
@@ -63,9 +63,14 @@ async fn render_page(
             .replace("{{AVATAR}}", &s.avatar.to_string())
             .replace("{{USERNAME}}", &format!("{safe_name}{admin_badge}"));
 
-        // admin nuoroda rodoma tik adminam
+        // admin nuorodos rodomos tik adminam
         let admin_link = if s.is_admin() {
             r#"<a href="/admin">Admin</a>"#
+        } else {
+            ""
+        };
+        let report_link = if s.is_admin() {
+            r#"<a href="/report">Report</a>"#
         } else {
             ""
         };
@@ -82,7 +87,7 @@ async fn render_page(
             s.csrf_token
         );
 
-        (profile, nav, s.csrf_token.as_str())
+        (profile, nav, s.csrf_token.as_str(), report_link)
     } else {
         // sveciui tik register ir login, zetono nera :P
         (
@@ -90,6 +95,7 @@ async fn render_page(
             r#"<a href="/register">Register</a>
                <a href="/login">Log in</a>"#
                 .to_string(),
+            "",
             "",
         )
     };
@@ -102,6 +108,7 @@ async fn render_page(
     let rendered = html_content
         .replace("{{USER_SECTION}}", &user_html)
         .replace("{{AUTH_NAV}}", &auth_nav_html)
+        .replace("{{REPORT_LINK}}", report_link)
         .replace("{{CSRF_TOKEN}}", csrf_token)
         .replace("{{LEADERBOARD_SECTION}}", &leaderboard_html)
         .replace("{{POPULAR_POSTS_SECTION}}", &popular_posts_html);
@@ -156,13 +163,23 @@ pub async fn admin_page(jar: CookieJar, State(pool): State<SqlitePool>) -> axum:
     Html(page).into_response()
 }
 
-// report puslapis
-pub async fn report_page(jar: CookieJar, State(pool): State<SqlitePool>) -> Html<String> {
-    let session = crate::user::current_session(&jar, &pool).await;
+// report puslapis, tik adminam
+pub async fn report_page(
+    jar: CookieJar,
+    State(pool): State<SqlitePool>,
+) -> axum::response::Response {
+    let Some(session) = crate::user::current_session(&jar, &pool).await else {
+        return Redirect::to("/login").into_response();
+    };
+
+    if !session.is_admin() {
+        return (StatusCode::FORBIDDEN, "Admins only.").into_response();
+    }
+
     let report_html = crate::report::render_report_content(&pool).await;
-    let mut page = render_page("static/report.html", session.as_ref(), &pool).await.0;
+    let mut page = render_page("static/report.html", Some(&session), &pool).await.0;
     page = page.replace("{{REPORT_CONTENT}}", &report_html);
-    Html(page)
+    Html(page).into_response()
 }
 
 // recs puslapis su visais postais
