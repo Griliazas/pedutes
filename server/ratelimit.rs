@@ -127,3 +127,38 @@ pub async fn limit_auth(req: Request, next: Next) -> Response {
     // viskas gera tai planas toks
     next.run(req).await
 }
+
+// Cooldown'ai: kiek reikia palaukti tarp dvieju veiksmu (postas, komentaras)
+// Raktas = veiksmas + username, perkrovus serveri nusinulina kaip ir kiti skaitikliai
+pub const POST_COOLDOWN: Duration = Duration::from_secs(60);
+pub const COMMENT_COOLDOWN: Duration = Duration::from_secs(15);
+
+// veiksmas + username > kada paskutini karta leista
+static COOLDOWNS: LazyLock<Mutex<HashMap<String, Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+// Ok(()) = leidziam ir vienu metu uzsirasom nauja laika
+// Err(sek) = per anksti, tiek sekundziu dar laukt
+// tikrinimas ir irasymas vyksta po vienu mutex'u, tai du vienu metu atsiusti
+// requestai negali abu praeiti
+pub fn check_cooldown(action: &str, username: &str, cooldown: Duration) -> Result<(), u64> {
+    let now = Instant::now();
+    let mut map = COOLDOWNS.lock().unwrap_or_else(|e| e.into_inner());
+
+    // valom senus kad zemelapis neauga be galo
+    if map.len() > PRUNE_THRESHOLD {
+        map.retain(|_, t| now.duration_since(*t) < cooldown.max(POST_COOLDOWN));
+    }
+
+    let key = format!("{action}:{username}");
+    if let Some(last) = map.get(&key) {
+        let elapsed = now.duration_since(*last);
+        if elapsed < cooldown {
+            // apvalinam i virsu, kad niekada nerodytu "0s"
+            return Err((cooldown - elapsed).as_secs() + 1);
+        }
+    }
+
+    map.insert(key, now);
+    Ok(())
+}

@@ -1,5 +1,5 @@
 // writeupu failas, cia visa writeup logika
-//atleiskit kad realiai dauguma sito failo atitinka postunu bet techniskai 2 skirtingi dalykai tai jo...
+//atleiskit kad realiai dauguma sito failo atitinka postu nu bet techniskai 2 skirtingi dalykai tai jo...
 use crate::user::{char_len, SessionUser};
 use axum::{
     extract::{Form, Path, State},
@@ -712,6 +712,19 @@ pub async fn create_writeup_comment(
         return (
             StatusCode::BAD_REQUEST,
             "Comment must be between 1 and 500 characters.",
+        )
+            .into_response();
+    }
+
+    // spam apsauga: 1 komentaras per 15s (tas pats skaitiklis kaip recs komentarams)
+    if let Err(wait) = crate::ratelimit::check_cooldown(
+        "comment",
+        &session.username,
+        crate::ratelimit::COMMENT_COOLDOWN,
+    ) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("Slow down! You can comment again in {wait}s."),
         )
             .into_response();
     }
