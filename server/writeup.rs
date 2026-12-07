@@ -45,7 +45,42 @@ pub struct WriteupForm {
     pub description: String,
     pub content: String,
     pub tag: String,
+    // iki 3 nuotrauku (serverio sugeneruoti failu vardai is /upload)
+    #[serde(default)]
+    pub image1: Option<String>,
+    #[serde(default)]
+    pub image2: Option<String>,
+    #[serde(default)]
+    pub image3: Option<String>,
     pub csrf_token: Option<String>,
+}
+
+// surenka ir patikrina nuotrauku vardus: tik musu sugeneruoti, esantys diske, be pasikartojimu
+fn collect_images(form: &WriteupForm) -> Result<Vec<String>, axum::response::Response> {
+    let mut names: Vec<String> = Vec::new();
+
+    for raw in [&form.image1, &form.image2, &form.image3].into_iter().flatten() {
+        let name = raw.trim();
+        if name.is_empty() || names.iter().any(|n| n == name) {
+            continue;
+        }
+        let exists = std::path::Path::new(crate::uploads::UPLOAD_DIR).join(name).is_file();
+        if !crate::uploads::valid_upload_name(name) || !exists {
+            return Err((StatusCode::BAD_REQUEST, "Invalid image.").into_response());
+        }
+        names.push(name.to_string());
+    }
+
+    Ok(names)
+}
+
+// writeupo nuotraukos pagal ikelimo eile
+pub async fn get_writeup_images(pool: &SqlitePool, writeup_id: i64) -> Vec<String> {
+    sqlx::query_scalar("SELECT filename FROM writeup_images WHERE writeup_id = ? ORDER BY id ASC")
+        .bind(writeup_id)
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default()
 }
 
 // forma kai reikia tik CSRF (pvz delete)
@@ -60,46 +95,6 @@ pub struct WriteupVoteForm {
     pub writeup_id: i64,
     pub vote: i64,
     pub csrf_token: Option<String>,
-}
-
-// ![alt](/uploads/xxx.png) -> <img>, tik musu sugeneruoti failu vardai
-// priima jau uzkoduota (escape_html) teksta, todel alt negali isleisti is atributo
-fn embed_images(escaped: &str) -> String {
-    const MARK: &str = "](/uploads/";
-    let mut out = String::with_capacity(escaped.len());
-    let mut rest = escaped;
-
-    while let Some(start) = rest.find("![") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-
-        if let Some(alt_end) = after.find(MARK) {
-            let alt = &after[..alt_end];
-            let tail = &after[alt_end + MARK.len()..];
-
-            if let Some(name_end) = tail.find(')') {
-                let name = &tail[..name_end];
-                if alt.len() <= 100
-                    && !alt.contains('\n')
-                    && !alt.contains("![")
-                    && crate::uploads::valid_upload_name(name)
-                {
-                    out.push_str(&format!(
-                        r#"<img src="/uploads/{name}" alt="{alt}" class="writeup-image" loading="lazy">"#
-                    ));
-                    rest = &tail[name_end + 1..];
-                    continue;
-                }
-            }
-        }
-
-        // nepasitaike, paliekam kaip paprasta teksta
-        out.push_str("![");
-        rest = after;
-    }
-
-    out.push_str(rest);
-    out
 }
 
 // komentaro forma
@@ -179,20 +174,42 @@ pub async fn create_writeup(
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
-    // irasom i db
-    let result = sqlx::query(
-        "INSERT INTO writeups (username, title, description, content, tag) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(&session.username)
-    .bind(title)
-    .bind(description)
-    .bind(content)
-    .bind(tag)
-    .execute(&pool)
+    // nuotraukos (iki 3)
+    let images = match collect_images(&form) {
+        Ok(images) => images,
+        Err(resp) => return resp,
+    };
+
+    // writeupas ir jo nuotraukos viena transakcija: arba viskas, arba nieko
+    let saved: Result<(), sqlx::Error> = async {
+        let mut tx = pool.begin().await?;
+
+        let id = sqlx::query(
+            "INSERT INTO writeups (username, title, description, content, tag) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(&session.username)
+        .bind(title)
+        .bind(description)
+        .bind(content)
+        .bind(tag)
+        .execute(&mut *tx)
+        .await?
+        .last_insert_rowid();
+
+        for name in &images {
+            sqlx::query("INSERT INTO writeup_images (writeup_id, filename) VALUES (?, ?)")
+                .bind(id)
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await
+    }
     .await;
 
-    match result {
-        Ok(_) => Redirect::to("/writeups").into_response(),
+    match saved {
+        Ok(()) => Redirect::to("/writeups").into_response(),
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Failed to save write-up.").into_response(),
     }
 }
@@ -254,21 +271,54 @@ pub async fn update_writeup(
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
-    // atnaujinam
-    let result = sqlx::query(
-        "UPDATE writeups SET title = ?, description = ?, content = ?, tag = ? WHERE id = ?",
-    )
-    .bind(title)
-    .bind(description)
-    .bind(content)
-    .bind(tag)
-    .bind(id)
-    .execute(&pool)
+    // nuotraukos (iki 3)
+    let images = match collect_images(&form) {
+        Ok(images) => images,
+        Err(resp) => return resp,
+    };
+    let old_images = get_writeup_images(&pool, id).await;
+
+    // atnaujinam tekstus ir nuotrauku sarasa vienoje transakcijoje
+    let result: Result<(), sqlx::Error> = async {
+        let mut tx = pool.begin().await?;
+
+        sqlx::query(
+            "UPDATE writeups SET title = ?, description = ?, content = ?, tag = ? WHERE id = ?",
+        )
+        .bind(title)
+        .bind(description)
+        .bind(content)
+        .bind(tag)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query("DELETE FROM writeup_images WHERE writeup_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+
+        for name in &images {
+            sqlx::query("INSERT INTO writeup_images (writeup_id, filename) VALUES (?, ?)")
+                .bind(id)
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await
+    }
     .await;
 
     // po redagavimo griztam i tipa writeupa, ne i sarasa
     match result {
-        Ok(_) => Redirect::to(&format!("/writeup/{id}")).into_response(),
+        Ok(()) => {
+            // pasalintu nuotrauku failus triname is disko
+            for name in old_images.iter().filter(|n| !images.contains(n)) {
+                crate::uploads::remove_if_unreferenced(&pool, name).await;
+            }
+            Redirect::to(&format!("/writeup/{id}")).into_response()
+        }
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to update write-up.",
@@ -309,13 +359,21 @@ pub async fn delete_writeup(
             .into_response();
     }
 
+    // nuotrauku vardus pasiimam pries trinant (DB irasai dingsta per CASCADE)
+    let old_images = get_writeup_images(&pool, id).await;
+
     let result = sqlx::query("DELETE FROM writeups WHERE id = ?")
         .bind(id)
         .execute(&pool)
         .await;
 
     match result {
-        Ok(_) => Redirect::to("/writeups").into_response(),
+        Ok(_) => {
+            for name in &old_images {
+                crate::uploads::remove_if_unreferenced(&pool, name).await;
+            }
+            Redirect::to("/writeups").into_response()
+        }
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to delete write-up.",
@@ -529,8 +587,21 @@ pub async fn render_single_writeup(
     let avatar_src = format!("/res/avatars/pic{}.png", avatar);
     let safe_tag = escape_html(&tag);
     // turinys apsaugotas nuo XSS
-    // ![alt](/uploads/xxx.png) tampa nuotrauka, viskas kita lieka koduotas tekstas
-    let safe_content = embed_images(&escape_html(&content));
+    let safe_content = escape_html(&content);
+
+    // nuotraukos rodomos po tekstu
+    let mut images_html = String::new();
+    for (i, name) in get_writeup_images(pool, id).await.iter().enumerate() {
+        images_html.push_str(&format!(
+            r#"<figure class="writeup-image-item">
+                <a href="/uploads/{name}"><img src="/uploads/{name}" alt="Attachment {}" loading="lazy"></a>
+            </figure>"#,
+            i + 1
+        ));
+    }
+    if !images_html.is_empty() {
+        images_html = format!(r#"<div class="writeup-images">{images_html}</div>"#);
+    }
 
     // pazymim mygtuka
     let upvote_class = if user_vote == 1 { "active" } else { "" };
@@ -604,6 +675,7 @@ pub async fn render_single_writeup(
             <p class="writeup-full-desc">{}</p>
             <hr class="writeup-divider">
             <div class="writeup-body">{}</div>
+            {images_html}
 
             <div class="post-actions">
                 <form action="/writeup/vote" method="POST" class="post-votes">

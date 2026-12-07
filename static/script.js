@@ -294,79 +294,91 @@ if (printBtn) {
     printBtn.addEventListener("click", () => window.print());
 }
 
-// nuotrauku ikelimas write-up redaktoriuje
-// failas nusiunciamas serveriui, o i teksta idedama ![pavadinimas](/uploads/xxx.png)
+// write-up nuotraukos: iki 3 vnt., ikeliamos is karto, o formos siuntimo metu
+// i serveri nueina tik ju vardai (image1, image2, image3)
+const MAX_IMAGES = 3;
 const imageInput = document.getElementById("image-upload");
 const imageStatus = document.getElementById("image-upload-status");
-const writeupContent = document.getElementById("writeup-content");
+const imageList = document.getElementById("image-list");
 
-if (imageInput && writeupContent) {
+if (imageInput && imageList) {
+    const form = imageInput.closest("form");
+    const nameOk = (n) => /^[0-9a-f]{32}\.(png|jpg|gif|webp)$/.test(n);
+    let images = (imageList.dataset.existing || "").split(",").filter(nameOk);
+
+    function renderImages() {
+        imageList.replaceChildren();
+
+        images.forEach((name, index) => {
+            const li = document.createElement("li");
+            li.className = "image-list-item";
+
+            const img = document.createElement("img");
+            img.src = `/uploads/${name}`;
+            img.alt = `Image ${index + 1}`;
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "btn btn-danger";
+            remove.textContent = "Remove";
+            remove.setAttribute("aria-label", `Remove image ${index + 1}`);
+            remove.addEventListener("click", () => {
+                images = images.filter(n => n !== name);
+                renderImages();
+            });
+
+            // slepiamas laukas, kuri skaito serveris
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = `image${index + 1}`;
+            hidden.value = name;
+
+            li.append(img, remove, hidden);
+            imageList.appendChild(li);
+        });
+
+        imageInput.disabled = images.length >= MAX_IMAGES;
+        imageStatus.textContent = images.length >= MAX_IMAGES
+            ? "Maximum of 3 images reached."
+            : `${images.length}/${MAX_IMAGES} images`;
+    }
+
     imageInput.addEventListener("change", async () => {
-        const file = imageInput.files[0];
-        if (!file) return;
-
-        const csrf = document.querySelector('.writeup-editor-form input[name="csrf_token"]')?.value || "";
-        imageStatus.textContent = "Uploading...";
+        const files = Array.from(imageInput.files).slice(0, MAX_IMAGES - images.length);
+        const csrf = form.querySelector('input[name="csrf_token"]')?.value || "";
         imageInput.disabled = true;
 
-        try {
-            const response = await fetch("/upload", {
-                method: "POST",
-                headers: { "X-CSRF-Token": csrf },
-                body: file
-            });
-            const text = await response.text();
+        for (const file of files) {
+            imageStatus.textContent = `Uploading ${file.name}...`;
+            try {
+                const response = await fetch("/upload", {
+                    method: "POST",
+                    headers: { "X-CSRF-Token": csrf },
+                    body: file
+                });
+                const text = await response.text();
 
-            if (!response.ok) {
-                imageStatus.textContent = "";
-                showNotification(text || `Upload failed (${response.status}).`, "error");
-                return;
+                if (!response.ok) {
+                    showNotification(text || `Upload failed (${response.status}).`, "error");
+                    break;
+                }
+
+                const name = text.replace("/uploads/", "");
+                if (!nameOk(name)) {
+                    showNotification("Unexpected server response.", "error");
+                    break;
+                }
+                images.push(name);
+            } catch (error) {
+                showNotification("Could not upload the image.", "error");
+                console.error(error);
+                break;
             }
-
-            // alt tekstas is failo vardo, be pletinio ir pavojingu simboliu
-            const alt = file.name.replace(/\.[^.]+$/, "").replace(/[^\w -]/g, "").slice(0, 60) || "image";
-            const markdown = `![${alt}](${text})`;
-
-            // idedam ten kur stovi kursorius
-            const start = writeupContent.selectionStart ?? writeupContent.value.length;
-            const end = writeupContent.selectionEnd ?? start;
-            writeupContent.setRangeText(markdown, start, end, "end");
-            writeupContent.focus();
-
-            renderImagePreview();
-            imageStatus.textContent = "Image inserted.";
-        } catch (error) {
-            imageStatus.textContent = "";
-            showNotification("Could not upload the image.", "error");
-            console.error(error);
-        } finally {
-            imageInput.disabled = false;
-            imageInput.value = "";
         }
+
+        imageInput.value = "";
+        renderImages();
     });
-}
 
-
-// rodo fotkes
-const imagePreview = document.getElementById("image-preview");
-
-function renderImagePreview() {
-    if (!imagePreview || !writeupContent) return;
-
-    imagePreview.replaceChildren();
-    // tik musu sugeneruoti failu vardai, tokie patys kaip serverio pusej
-    const pattern = /!\[([^\]\n]{0,100})\]\((\/uploads\/[0-9a-f]{32}\.(?:png|jpg|gif|webp))\)/g;
-
-    for (const match of writeupContent.value.matchAll(pattern)) {
-        const img = document.createElement("img");
-        img.src = match[2];
-        img.alt = match[1];
-        img.className = "image-preview-item";
-        imagePreview.appendChild(img);
-    }
-}
-
-if (imagePreview && writeupContent) {
-    writeupContent.addEventListener("input", renderImagePreview);
-    renderImagePreview();
+    renderImages();
 }

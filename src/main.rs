@@ -264,6 +264,19 @@ async fn main() {
     .await
     .expect("Failed to create writeup_comments table");
 
+    // writeup nuotraukos: vienas writeupas turi iki 3 (apribojimas tikrinamas serveryje)
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS writeup_images (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            writeup_id INTEGER NOT NULL,
+            filename TEXT NOT NULL UNIQUE,
+            FOREIGN KEY(writeup_id) REFERENCES writeups(id) ON DELETE CASCADE
+        )"
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create writeup_images table");
+
     if tag_column_exists == 0 {
         sqlx::query(
             "ALTER TABLE posts

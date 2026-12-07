@@ -113,19 +113,6 @@ pub async fn create_post(
         return (StatusCode::BAD_REQUEST, "Invalid category tag.").into_response();
     };
 
-    // spam apsauga: 1 postas per minute
-    if let Err(wait) = crate::ratelimit::check_cooldown(
-        "post",
-        &session.username,
-        crate::ratelimit::POST_COOLDOWN,
-    ) {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            format!("Slow down! You can post again in {wait}s."),
-        )
-            .into_response();
-    }
-
     // irasom i db
     let result = sqlx::query("INSERT INTO posts (username, content, tag) VALUES (?, ?, ?)")
         .bind(&session.username)
@@ -346,19 +333,6 @@ pub async fn create_comment(
         return (
             StatusCode::BAD_REQUEST,
             "Comment must be between 1 and 500 characters.",
-        )
-            .into_response();
-    }
-
-    // spam apsauga: 1 komentaras per 15s
-    if let Err(wait) = crate::ratelimit::check_cooldown(
-        "comment",
-        &session.username,
-        crate::ratelimit::COMMENT_COOLDOWN,
-    ) {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            format!("Slow down! You can comment again in {wait}s."),
         )
             .into_response();
     }

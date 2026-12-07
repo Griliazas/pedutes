@@ -74,12 +74,13 @@
             <label for="writeup-content">Full Write-up</label>
             <textarea id="writeup-content" name="content" class="textbox writeup-content-box" maxlength="20000" required>{{CONTENT}}</textarea>
 
-            <div class="image-upload">
-                <label for="image-upload">Insert image (PNG, JPEG, GIF or WebP, max 2 MB)</label>
-                <input id="image-upload" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+            <fieldset class="image-upload">
+                <legend>Images (up to 3; PNG, JPEG, GIF or WebP, max 2 MB each)</legend>
+                <label for="image-upload">Add images</label>
+                <input id="image-upload" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple>
                 <span id="image-upload-status" class="image-upload-status" role="status" aria-live="polite"></span>
-                <div id="image-preview" class="image-preview" aria-label="Images used in this write-up"></div>
-            </div>
+                <ul id="image-list" class="image-list" data-existing="{{EXISTING_IMAGES}}"></ul>
+            </fieldset>
 
             <button type="submit" class="btn">Save Changes</button>
         </form>

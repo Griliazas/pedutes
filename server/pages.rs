@@ -315,9 +315,13 @@ pub async fn edit_writeup_page(
             .into_response();
     }
 
+    // esamos nuotraukos (failu vardai tik hex, todel saugu)
+    let images = crate::writeup::get_writeup_images(&pool, id).await.join(",");
+
     // viskas apsaugota nuo XSS, tagas pazymimas B-)
     let mut page = render_page("static/edit_writeup.html", Some(&session), &pool).await.0;
     page = page
+        .replace("{{EXISTING_IMAGES}}", &images)
         .replace("{{WRITEUP_ID}}", &id.to_string())
         .replace("{{TITLE}}", &escape_html(&title))
         .replace("{{DESCRIPTION}}", &escape_html(&description))

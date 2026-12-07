@@ -1,5 +1,5 @@
-// nuotrauku ikelimas write-up
-// failas siunciamas kaip raw body (be multipart), tipas nustatomas pagal failo turini
+// nuotrauku ikelimas write-up'ams
+// failas siunciamas kaip "raw" body (be multipart), tipas nustatomas pagal failo turini
 use axum::{
     body::Bytes,
     extract::State,
@@ -16,7 +16,7 @@ pub const UPLOAD_DIR: &str = "uploads";
 pub const MAX_UPLOAD_BYTES: usize = 2 * 1024 * 1024;
 
 // tipas pagal pirmus baitus (magic bytes), o ne pagal kliento siunciama varda ar Content-Type
-// SVG negalima del scriptu
+// SVG sąmoningai neleidziam, nes jame gali buti scriptu
 fn detect_image_ext(data: &[u8]) -> Option<&'static str> {
     if data.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
         Some("png")
@@ -31,8 +31,8 @@ fn detect_image_ext(data: &[u8]) -> Option<&'static str> {
     }
 }
 
-// ar failo vardas toks 
-// naudojama ir uploade ir atvaizduojant, kad niekas neidetu savo kelio
+// ar failo vardas toks kokį mes patys sugeneruojam (32 hex + leistinas pletinys)
+// naudojama ir upload'e ir atvaizduojant, kad niekas neidetu savo kelio
 pub fn valid_upload_name(name: &str) -> bool {
     let Some((stem, ext)) = name.split_once('.') else {
         return false;
@@ -43,6 +43,7 @@ pub fn valid_upload_name(name: &str) -> bool {
 }
 
 // POST /upload, body = paveikslo baitai, antraste X-CSRF-Token
+// atsakymas: nuotraukos URL pvz /uploads/<hex>.png
 pub async fn upload_image(
     jar: CookieJar,
     State(pool): State<SqlitePool>,
@@ -95,7 +96,7 @@ pub async fn upload_image(
             .into_response();
     }
 
-    // serverio sugeneruotas vardas
+    // serverio sugeneruotas vardas, kliento vardas niekur nenaudojamas
     let mut raw = [0u8; 16];
     OsRng.fill_bytes(&mut raw);
     let stem: String = raw.iter().map(|b| format!("{b:02x}")).collect();
@@ -107,4 +108,21 @@ pub async fn upload_image(
     }
 
     (StatusCode::CREATED, format!("/uploads/{name}")).into_response()
+}
+
+// failas triname tik jei jo nebenaudoja jokia writeup_images eilute
+pub async fn remove_if_unreferenced(pool: &SqlitePool, name: &str) {
+    if !valid_upload_name(name) {
+        return;
+    }
+
+    let uses: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM writeup_images WHERE filename = ?")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap_or(1);
+
+    if uses == 0 {
+        let _ = tokio::fs::remove_file(std::path::Path::new(UPLOAD_DIR).join(name)).await;
+    }
 }
