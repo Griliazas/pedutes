@@ -134,7 +134,6 @@ Funkcijos:
 - Komentarų redaguoti ar šalinti negalima. Taip pasirinkta dėl paprastumo.
 - Rate limit ir cooldown skaitikliai laikomi atmintyje ir perkrovus serverį nusinulina, tačiau kadangi cooldownai trumpi neturėtų kilti didelės problemos.
 - Klaidos rodomos kaip pranešimai viršuje, o ne prie kiekvieno lauko atskirai.
-- Failų įkėlimo funkcijos nėra.
 - Programa kol kas neturi automatizuotų testų, tik rankinį testų planą.
 
 ## Trečiųjų šalių ištekliai
