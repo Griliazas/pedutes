@@ -232,7 +232,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
         </section>
 
         <section class="report-section">
-            <h2>Activity by Category</h2>
+            <h2 class="blue">Activity by Category</h2>
             <table class="report-table">
                 <thead>
                     <tr>
@@ -249,7 +249,7 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
         </section>
 
         <section class="report-section">
-            <h2>Top Contributors &amp; Aura Calculation</h2>
+            <h2 class="blue">Top Contributors &amp; Aura Calculation</h2>
             <p class="report-formula">
                 Formula: <code>Aura = (Write-ups &times; 10) + (Recommendations &times; 5) + Net Votes Received</code>
             </p>

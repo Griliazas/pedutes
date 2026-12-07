@@ -24,7 +24,7 @@ pub async fn render_popular_posts(pool: &SqlitePool) -> String {
                    COALESCE((SELECT SUM(vote) FROM writeup_votes WHERE writeup_votes.writeup_id = writeups.id), 0) AS score
             FROM writeups
             UNION ALL
-            SELECT SUBSTR(content, 1, 30) || '...' AS title, '/recs' AS url,
+            SELECT SUBSTR(content, 1, 30) || '...' AS title, '/recs#post-' || id AS url,
                    COALESCE((SELECT SUM(vote) FROM votes WHERE votes.post_id = posts.id), 0) AS score
             FROM posts
         )

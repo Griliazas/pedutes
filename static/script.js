@@ -197,6 +197,44 @@ const FLASH_MESSAGES = {
     }
 })();
 
+// Paimam dabartinio puslapio versija ir perkeliam tik balsus/komentarus
+async function refreshInline(form) {
+    const idInput = form.querySelector('input[name="post_id"], input[name="writeup_id"]');
+    if (!idInput) return false;
+
+    const res = await fetch(window.location.href, {
+        credentials: "same-origin",
+        cache: "no-store"
+    });
+    if (!res.ok) return false;
+
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const selector = `form[action="${form.getAttribute("action")}"]` +
+        `[class="${form.className}"]`;
+
+    const fresh = Array.from(doc.querySelectorAll(selector)).find(f => {
+        const i = f.querySelector(`input[name="${idInput.name}"]`);
+        return i && i.value === idInput.value;
+    });
+    if (!fresh) return false;
+
+    if (form.classList.contains("post-votes")) {
+        // mygtukai + skaicius (form lieka tas pats)
+        form.innerHTML = fresh.innerHTML;
+    } else {
+        // komentaru sarasas + skaiciukas, details lieka atidarytas
+        const details = form.closest(".comments-details");
+        const freshDetails = fresh.closest(".comments-details");
+        if (!details || !freshDetails) return false;
+
+        details.querySelector(".comments-list").innerHTML =
+            freshDetails.querySelector(".comments-list").innerHTML;
+        details.querySelector(".comments-toggle").innerHTML =
+            freshDetails.querySelector(".comments-toggle").innerHTML;
+    }
+    return true;
+}
+
 document.querySelectorAll('form[method="POST" i]').forEach(form => {
     if (form.id === "login-form" || form.id === "register-form") return;
 
@@ -218,6 +256,23 @@ document.querySelectorAll('form[method="POST" i]').forEach(form => {
                 const message = await response.text();
                 showNotification(message || `Something went wrong (${response.status}).`, "error");
                 return;
+            }
+
+            const isInline = form.matches(".post-votes, .comment-form");
+
+            // atnaujina tik reikiamas vietas o ne refreshina page
+            if (isInline) {
+                // sveciui serveris permeta i /login, tada einam ten
+                if (response.redirected && new URL(response.url).pathname === "/login") {
+                    window.location.href = response.url;
+                    return;
+                }
+
+                if (await refreshInline(form)) {
+                    if (form.classList.contains("comment-form")) form.reset();
+                    return;
+                }
+                // jei nepavyko atnaujinti, griztam prie seno elgesio
             }
 
             if (response.redirected) {

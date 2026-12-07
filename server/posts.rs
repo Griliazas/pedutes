@@ -482,7 +482,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
         // post thing
         //autorius, tagas, turinys, balsai, komentarai
         posts_html.push_str(&format!(
-            r#"<section class="post-box">
+            r#"<section class="post-box" id="post-{id}">
                 <div class="post-user">
                     <img src="{}" alt="avatar" class="post-avatar">
                     <span>@{}</span>

@@ -286,7 +286,7 @@ header i{
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin-bottom: 10px;
+    margin-bottom: 9px;
 }
 
 
@@ -295,7 +295,7 @@ header i{
 }
 
 .popular-posts .post-list a {
-    font-size: 1rem;
+    font-size: 0.9rem;
     margin-top: 0.5rem;
     color: var(--text-muted);
 }
@@ -349,6 +349,11 @@ header i{
     color: var(--text-secondary);
 }
 
+.blue {
+    color: var(--text-primary);
+    /* ziauriai durna klase as atsiprasau */
+}
+
 /* pedutes */
 footer{
     color: var(--border-secondary);
@@ -359,7 +364,7 @@ footer{
     justify-content: center;
     align-items: stretch;
     text-align: left;
-    margin-bottom: 100px;
+    
     font-size: 1.1rem;
 }
 
@@ -1707,10 +1712,6 @@ input:autofill {
     font-size: 16px;
 }
 
-/* safari user-select */
-.comments-toggle {
-    -webkit-user-select: none;
-}
 
 .comments-toggle::-webkit-details-marker,
 .avatar-toggle::-webkit-details-marker {
