@@ -25,9 +25,13 @@ mod security;
 #[path = "../server/admin.rs"]
 mod admin;
 
+#[path = "../server/uploads.rs"]
+mod uploads;
+
 //rs failu locations ^^^ ir deklaravimas
 
 use axum::{
+    extract::DefaultBodyLimit,
     middleware,
     routing::{get, post},
     Router,
@@ -58,6 +62,10 @@ async fn main() {
             );
         }
     }
+
+    // aplankas ikeltoms nuotraukoms
+    std::fs::create_dir_all(uploads::UPLOAD_DIR)
+        .unwrap_or_else(|e| panic!("Failed to create '{}': {e}", uploads::UPLOAD_DIR));
 
     //cia jungiam duombaze
 
@@ -337,6 +345,11 @@ let app = Router::new()
     .route("/admin/timeout/clear", post(admin::clear_timeout))
     .route("/admin/ban", post(admin::ban_user))
     .route("/admin/unban", post(admin::unban_user))
+    .route(
+        "/upload",
+        post(uploads::upload_image).layer(DefaultBodyLimit::max(uploads::MAX_UPLOAD_BYTES + 1024)),
+    )
+    .nest_service("/uploads", ServeDir::new(uploads::UPLOAD_DIR))
     .nest_service("/static", ServeDir::new("static"))
     .nest_service("/res", ServeDir::new("res"))
     .with_state(pool)

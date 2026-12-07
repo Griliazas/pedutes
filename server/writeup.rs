@@ -1,5 +1,5 @@
 // writeupu failas, cia visa writeup logika
-//atleiskit kad realiai dauguma sito failo atitinka postu nu bet techniskai 2 skirtingi dalykai tai jo...
+//atleiskit kad realiai dauguma sito failo atitinka postunu bet techniskai 2 skirtingi dalykai tai jo...
 use crate::user::{char_len, SessionUser};
 use axum::{
     extract::{Form, Path, State},
@@ -60,6 +60,46 @@ pub struct WriteupVoteForm {
     pub writeup_id: i64,
     pub vote: i64,
     pub csrf_token: Option<String>,
+}
+
+// ![alt](/uploads/xxx.png) -> <img>, tik musu sugeneruoti failu vardai
+// priima jau uzkoduota (escape_html) teksta, todel alt negali isleisti is atributo
+fn embed_images(escaped: &str) -> String {
+    const MARK: &str = "](/uploads/";
+    let mut out = String::with_capacity(escaped.len());
+    let mut rest = escaped;
+
+    while let Some(start) = rest.find("![") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+
+        if let Some(alt_end) = after.find(MARK) {
+            let alt = &after[..alt_end];
+            let tail = &after[alt_end + MARK.len()..];
+
+            if let Some(name_end) = tail.find(')') {
+                let name = &tail[..name_end];
+                if alt.len() <= 100
+                    && !alt.contains('\n')
+                    && !alt.contains("![")
+                    && crate::uploads::valid_upload_name(name)
+                {
+                    out.push_str(&format!(
+                        r#"<img src="/uploads/{name}" alt="{alt}" class="writeup-image" loading="lazy">"#
+                    ));
+                    rest = &tail[name_end + 1..];
+                    continue;
+                }
+            }
+        }
+
+        // nepasitaike, paliekam kaip paprasta teksta
+        out.push_str("![");
+        rest = after;
+    }
+
+    out.push_str(rest);
+    out
 }
 
 // komentaro forma
@@ -489,7 +529,8 @@ pub async fn render_single_writeup(
     let avatar_src = format!("/res/avatars/pic{}.png", avatar);
     let safe_tag = escape_html(&tag);
     // turinys apsaugotas nuo XSS
-    let safe_content = escape_html(&content);
+    // ![alt](/uploads/xxx.png) tampa nuotrauka, viskas kita lieka koduotas tekstas
+    let safe_content = embed_images(&escape_html(&content));
 
     // pazymim mygtuka
     let upvote_class = if user_vote == 1 { "active" } else { "" };
