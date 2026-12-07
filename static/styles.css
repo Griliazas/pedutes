@@ -71,9 +71,11 @@ input:-webkit-autofill:active {
     caret-color: var(--text-primary);
     transition: background-color 5000s ease-in-out 0s;
 }
-
+header h1,
 header h2 {
     color: var(--text-primary);
+    font-size: 1.5em;
+    margin: 0.83em 0;
 }
 
 /* turinys */
@@ -269,8 +271,9 @@ header i{
     padding: 15px;
     border-radius: 6px;
 }
-
+.sidebar-box h2,
 .sidebar-box h3 {
+    font-size: 1.17em;
     margin-top: 0;
     margin-bottom: 12px;
     color: var(--text-primary);
@@ -307,14 +310,15 @@ header i{
 /* katinai */
 .cat-corner {
     flex: 2;
-    align-items: flex-start;
+    padding: 15px 20px;
+    align-items: stretch;
+    gap: 0;
 }
 
 .cat-corner ul {
-    justify-content: flex-start;
-    align-items: flex-start;
-    padding-left: 20px;
-    padding-right: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .cat-corner img {
@@ -326,8 +330,12 @@ header i{
     border: 1px solid var(--border-secondary);
 }
 
-.cat-corner li{
+.cat-corner li {
     list-style: none;
+}
+
+.cat-corner li:not(:last-child) {
+    margin-bottom: 20px; /* change this if you want a bigger/smaller gap between the two cats */
 }
 
 .post-list a {
@@ -640,6 +648,8 @@ body.login-page {
 
 .writeup-full-title {
     margin: 12px 0 8px;
+    font-size: 2em;
+    color: var(--text-primary);
 }
 
 .writeup-full-desc {
@@ -1518,7 +1528,7 @@ main.card:has(form[action="/settings/username"]) .delete-confirm-box {
         justify-content: space-between;
         gap: 10px;
     }
-
+    header h1,
     header h2 {
         order: 1;
         width: 100%;

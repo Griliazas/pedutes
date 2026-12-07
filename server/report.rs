@@ -222,14 +222,14 @@ pub async fn render_report_content(pool: &SqlitePool) -> String {
             <button type="button" id="print-btn" class="btn no-print">Print / Save PDF</button>
         </div>
 
-        <section class="report-stats-grid">
+        <div class="report-stats-grid">
             <div class="stat-card"><span>Users</span><strong>{total_users}</strong></div>
             <div class="stat-card"><span>Recommendations</span><strong>{total_posts}</strong></div>
             <div class="stat-card"><span>Write-ups</span><strong>{total_writeups}</strong></div>
             <div class="stat-card"><span>Comments</span><strong>{total_comments}</strong></div>
             <div class="stat-card"><span>Total Votes</span><strong>{total_votes}</strong></div>
             <div class="stat-card"><span>Avg Write-up Score</span><strong>{avg_writeup_score:.2}</strong></div>
-        </section>
+        </div>
 
         <section class="report-section">
             <h2 class="blue">Activity by Category</h2>

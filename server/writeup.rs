@@ -671,7 +671,7 @@ pub async fn render_single_writeup(
                 <span class="post-tag {}">{}</span>
                 {owner_actions_html}
             </div>
-            <h1 class="writeup-full-title">{}</h1>
+            <h2 class="writeup-full-title">{}</h2>
             <p class="writeup-full-desc">{}</p>
             <hr class="writeup-divider">
             <div class="writeup-body">{}</div>

@@ -482,7 +482,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
         // post thing
         //autorius, tagas, turinys, balsai, komentarai
         posts_html.push_str(&format!(
-            r#"<section class="post-box" id="post-{id}">
+            r#"<div class="post-box" id="post-{id}">
                 <div class="post-user">
                     <img src="{}" alt="avatar" class="post-avatar">
                     <span>@{}</span>
@@ -522,7 +522,7 @@ pub async fn render_posts(pool: &SqlitePool, session: Option<&SessionUser>) -> S
                         </div>
                     </details>
                 </div>
-            </section>"#,
+            </div>"#,
             avatar_src,
             escape_html(&author),
             safe_tag,
@@ -556,7 +556,7 @@ pub async fn render_user_posts(pool: &SqlitePool, session: &SessionUser) -> Stri
 
         // supaprastintas postas, tik autorius, tagas ir turinys
         posts_html.push_str(&format!(
-            r#"<section class="post-box">
+            r#"<div class="post-box">
                 <div class="post-user">
                     <img src="{}" alt="avatar" class="post-avatar">
                     <span>@{}</span>
@@ -564,7 +564,7 @@ pub async fn render_user_posts(pool: &SqlitePool, session: &SessionUser) -> Stri
                     {owner_actions_html}
                 </div>
                 <p class="post-content">{}</p>
-            </section>"#,
+            </div>"#,
             avatar_src,
             escape_html(&author),
             safe_tag,
